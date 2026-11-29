@@ -422,6 +422,7 @@ export class Orchestrator extends EventEmitter {
     this.optionsTimer = setInterval(run, cfg.loopMs);
   }
   flushOnShutdown(): void { this.binance.flushPaperEngine(); }
+  isKillSwitchHalted(): boolean { return this.killSwitch.isHalted(); }
   toggleKillSwitch(): void {
     flipKillSwitch(this.killSwitch, this.hooks, (message) => this.log('SYSTEM', message, 'warn'));
     if (this.killSwitch.isHalted()) void this.cancelRestingEntries('kill-switch');

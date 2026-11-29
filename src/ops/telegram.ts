@@ -60,23 +60,58 @@ export async function sendTelegram(text: TelegramContent, opts: TelegramOptions 
     safeLog(deps.log ?? console.log, `${DRY_RUN_PREFIX} ${renderedText}`);
     return true;
   }
-  const token = firstValue(env, TOKEN_KEYS[opts.channel ?? 'alert']);
+  const token = telegramToken(opts.channel ?? 'alert', env);
   const chatId = firstValue(env, ['TELEGRAM_CHAT_ID']);
   if (!token || !chatId) return false;
+  const payload = isFormatted ? toTelegramPayload(text) : { text, parse_mode: 'HTML' };
+  const reply = await callTelegram(token, 'sendMessage', {
+    chat_id: chatId, ...payload, disable_web_page_preview: true, disable_notification: opts.silent ?? false,
+  }, { fetchImpl: deps.fetchImpl });
+  return reply.ok;
+}
+
+/** Bot token for a channel, falling back to the shared bot; undefined when none is set. */
+export const telegramToken = (
+  channel: TelegramChannel, env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined => firstValue(env, TOKEN_KEYS[channel]);
+
+export interface TelegramReply {
+  readonly ok: boolean;
+  /** The `result` field of the Bot API response, when the body parsed. */
+  readonly result?: unknown;
+}
+
+export interface TelegramCallOptions {
+  readonly fetchImpl?: typeof fetch;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+/** Calls one Bot API method; resolves `{ ok: false }` (never throws) when rejected, timed out, aborted or unreachable. */
+export async function callTelegram(
+  token: string, method: string, body: Readonly<Record<string, unknown>>, opts: TelegramCallOptions = {},
+): Promise<TelegramReply> {
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? SEND_TIMEOUT_MS);
   try {
-    const payload = isFormatted ? toTelegramPayload(text) : { text, parse_mode: 'HTML' };
-    const response = await (deps.fetchImpl ?? fetch)(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const response = await (opts.fetchImpl ?? fetch)(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId, ...payload, disable_web_page_preview: true, disable_notification: opts.silent ?? false,
-      }),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      body: JSON.stringify(body),
+      signal: opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout,
     });
-    return response.ok;
+    return { ok: response.ok, result: await readResult(response) };
   } catch {
     // Not logged: fetch errors can echo the request URL, which contains the bot token
-    return false;
+    return { ok: false };
+  }
+}
+
+// A send is judged by the HTTP status alone; an unreadable body must not turn a delivered card into a failure
+async function readResult(response: Response): Promise<unknown> {
+  try {
+    return ((await response.json()) as { result?: unknown } | null)?.result;
+  } catch {
+    return undefined;
   }
 }
 

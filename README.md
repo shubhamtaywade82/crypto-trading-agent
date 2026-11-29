@@ -538,6 +538,16 @@ to send to.
 | `TELEGRAM_TRADING_BOT_TOKEN` | (unset) | Bot for TRADE and SIGNAL cards |
 | `TELEGRAM_ALERTBOT_BOT_TOKEN` | (unset) | Bot for SYSTEM and digest cards |
 | `TELEGRAM_DRY_RUN` | (unset) | `1` writes each card to the cockpit log (`[telegram dry-run] ...`) instead of sending; works without tokens |
+| `TELEGRAM_COMMANDS` | `off` | `on` answers owner commands in `TELEGRAM_CHAT_ID` (see below) |
+| `TELEGRAM_OWNER_IDS` | (unset) | Comma-separated numeric user ids allowed to send commands; empty keeps commands off |
+
+**Telegram commands.** With `TELEGRAM_COMMANDS=on` and at least one owner id, the cockpit long-polls the alert bot
+(`TELEGRAM_ALERTBOT_BOT_TOKEN`, else `TELEGRAM_BOT_TOKEN`) for `/status`, `/positions`, `/pnl`, `/risk` and `/kill`.
+Replies come from the cockpit's own state; nothing is computed in Telegram. `/kill` asks for a button confirm that
+expires after 60 s and works once, then engages the same kill-switch as the cockpit key. Telegram can only engage
+the halt: releasing it, closing positions and placing orders stay cockpit-only. Messages from anyone else, or from
+another chat, get no reply. Only one process may poll a bot token, so do not run a second poller or a webhook on
+the alert bot.
 
 **Enable it:** both are already on; add `TELEGRAM_CHAT_ID` plus a bot token (`TELEGRAM_BOT_TOKEN`, or the two
 per-channel tokens) to `.env` to let the alerts actually send. Try it first with `TELEGRAM_DRY_RUN=1`. Tokens are

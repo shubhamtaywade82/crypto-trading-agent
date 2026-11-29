@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput, useStdout } from '@nemesis-oss/termina-core';
 import { ScrollBox } from '@nemesis-oss/termina-ui';
 import { Orchestrator } from '../runtime/Orchestrator.js';
+import { startTelegramCommands } from '../ops/telegramCommands.js';
 import { useStore } from '../store.js';
 import { clampSelection, MIN_COLS, MIN_ROWS, renderCockpit, renderCockpitSections, ResizeWarning } from './panels.js';
 import { renderMtfScreen } from './mtfPanels.js';
@@ -145,6 +146,11 @@ export default function App() {
     orchestrator.on('log', (entry) => pushLog(entry));
     orchestrator.on('sync', (syncing: boolean) => setIsSyncing(syncing));
     orchestrator.start();
+    const stopTelegramCommands = startTelegramCommands({
+      orchestrator,
+      isHalted: () => orchestrator.isKillSwitchHalted(),
+      log: (msg) => pushLog({ ts: Date.now(), agent: 'SYSTEM', msg, level: 'warn' }),
+    });
 
     fleetSupervisor.on('state', (state: FleetState) => setFleetState(state));
     fleetSupervisor.on('log', (entry: { msg: string; level: string }) =>
@@ -165,6 +171,7 @@ export default function App() {
 
     return () => {
       orchestrator.stop();
+      stopTelegramCommands();
       fleetSupervisor.stop();
       clearInterval(clockTimer);
       process.off('exit', flush);

@@ -118,3 +118,68 @@ export const briefNarrativeSchema = z.object({
   unresolvedConflicts: z.array(z.string()),
   dataLimitations: z.array(z.string()),
 });
+
+// ---- Positioning plan (human-readable, risk-quantified execution plan) ----
+
+export const planActionSchema = z.enum(['BUY_LONG', 'SELL_SHORT', 'STAND_ASIDE']);
+
+export const positioningPlanExecutionSchema = z.object({
+  setupId: z.string(),
+  kind: z.enum(['BREAKOUT_RETEST', 'PULLBACK_RETEST', 'LIQUIDITY_SWEEP']),
+  state: z.enum(['FORMING', 'ARMED', 'TRIGGERED']),
+  direction: z.enum(['LONG', 'SHORT']),
+  entryLow: z.number(),
+  entryHigh: z.number(),
+  stopLoss: z.number(),
+  takeProfit1: z.number(),
+  takeProfit2: z.number().optional(),
+  grossRewardRisk: z.number(),
+  costAdjustedRewardRisk: z.number(),
+  costInR: z.number(),
+  breakevenWinRate: z.number(),
+  trigger: z.string(),
+  invalidation: z.string(),
+  flowHypothesis: z.string(),
+  thesisExpiresAt: z.number().nullable(),
+  entryState: z.enum(['WAITING_ENTRY', 'IN_ENTRY_ZONE', 'ENTRY_MISSED']).nullable(),
+  expectedMoveWindow: z.object({
+    minMinutes: z.number(),
+    maxMinutes: z.number(),
+  }).nullable(),
+});
+
+export const positioningPlanRiskSchema = z.object({
+  sized: z.boolean(),
+  rejection: z.string().optional(),
+  equity: z.number(),
+  riskBudget: z.number(),
+  riskBudgetPct: z.number(),
+  quantity: z.number(),
+  notional: z.number(),
+  marginRequired: z.number(),
+  leverage: z.number(),
+  riskAmount: z.number(),
+  riskAmountPct: z.number(),
+  effectiveRiskPerUnit: z.number(),
+  feePerUnit: z.number(),
+  fundingPerUnit: z.number(),
+  warnings: z.array(z.string()),
+});
+
+export const positioningPlanSchema = z.object({
+  schemaVersion: z.literal(1),
+  planId: z.string(),
+  symbol: z.string(),
+  generatedAt: z.number(),
+  action: planActionSchema,
+  bias: marketBiasSchema,
+  dataQuality: dataQualityReportSchema,
+  mark: z.number().nullable(),
+  decision: marketBriefDecisionSchema,
+  execution: positioningPlanExecutionSchema.nullable(),
+  risk: positioningPlanRiskSchema.nullable(),
+  managementRules: z.array(z.string()),
+  noTradeReasons: z.array(z.string()),
+  notes: z.array(z.string()),
+  narrative: z.string(),
+});

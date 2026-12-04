@@ -19,10 +19,10 @@ export function formatPositioningPlanMessage(plan: PositioningPlan): FormattedMe
 
   const actionText = action === 'STAND_ASIDE' ? 'STAND ASIDE' : action === 'BUY_LONG' ? 'BUY LONG' : 'SELL SHORT';
   const lines: Content[] = [
-    bold(`## ${symbol} \u00B7 USD\u24C8-M \u00B7 PLAN`),
+    bold(`## ${symbol} · USDⓈ-M · PLAN`),
     bold(actionText),
     '',
-    `Generated at ${formatUtcStamp(generatedAt)} \u00B7 Bias: ${bias} \u00B7 Data: ${dataQuality.status}`,
+    `Generated at ${formatUtcStamp(generatedAt)} · Bias: ${bias} · Data: ${dataQuality.status}`,
   ];
   if (mark !== null) lines.push(`Mark: ${px(mark)}`);
 
@@ -30,18 +30,18 @@ export function formatPositioningPlanMessage(plan: PositioningPlan): FormattedMe
     lines.push(
       '',
       bold('Execution'),
-      `Setup: ${execution.kind} (${execution.state}) \u00B7 ${execution.direction}`,
-      `Entry zone: ${px(execution.entryLow)} \u2013 ${px(execution.entryHigh)}`,
+      `Setup: ${execution.kind} (${execution.state}) · ${execution.direction}`,
+      `Entry zone: ${px(execution.entryLow)} – ${px(execution.entryHigh)}`,
       `Stop: ${px(execution.stopLoss)}`,
       execution.takeProfit2 !== undefined
-        ? `Targets: TP1 ${px(execution.takeProfit1)} \u00B7 TP2 ${px(execution.takeProfit2)}`
+        ? `Targets: TP1 ${px(execution.takeProfit1)} · TP2 ${px(execution.takeProfit2)}`
         : `Targets: TP1 ${px(execution.takeProfit1)} (no TP2 derived)`,
-      `R:R to TP1: ${execution.grossRewardRisk.toFixed(2)} gross \u00B7 ${execution.costAdjustedRewardRisk.toFixed(2)} after costs`,
-      `Cost: ${execution.costInR.toFixed(2)}R round trip \u00B7 Breakeven win rate: ${pct(execution.breakevenWinRate)}`,
+      `R:R to TP1: ${execution.grossRewardRisk.toFixed(2)} gross · ${execution.costAdjustedRewardRisk.toFixed(2)} after costs`,
+      `Cost: ${execution.costInR.toFixed(2)}R round trip · Breakeven win rate: ${pct(execution.breakevenWinRate)}`,
       `Trigger: ${execution.trigger}`,
     );
     if (execution.thesisExpiresAt !== null) {
-      lines.push(`Thesis expires: ${formatUtcStamp(execution.thesisExpiresAt)} \u00B7 Entry state: ${execution.entryState}`);
+      lines.push(`Thesis expires: ${formatUtcStamp(execution.thesisExpiresAt)} · Entry state: ${execution.entryState}`);
     }
 
     lines.push('', bold('Risk'));
@@ -49,7 +49,7 @@ export function formatPositioningPlanMessage(plan: PositioningPlan): FormattedMe
       const leveraged = risk.leverage > 0 ? ` @ ${risk.leverage}x` : '';
       lines.push(
         `Risk budget: ${usd(risk.riskBudget)} (${pct(risk.riskBudgetPct)} of ${usd(risk.equity)})`,
-        `Size: ${risk.quantity} \u00B7 Notional: ${usd(risk.notional)} \u00B7 Margin: ${usd(risk.marginRequired)}${leveraged}`,
+        `Size: ${risk.quantity} · Notional: ${usd(risk.notional)} · Margin: ${usd(risk.marginRequired)}${leveraged}`,
         `Loss at stop: ${usd(risk.riskAmount)} (${pct(risk.riskAmountPct)} of equity)`,
       );
     } else if (risk) {

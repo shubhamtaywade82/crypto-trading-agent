@@ -245,27 +245,27 @@ export class PositioningPlanBuilder {
     const lines: string[] = [];
 
     const actionText = action === 'STAND_ASIDE' ? 'STAND ASIDE' : action === 'BUY_LONG' ? 'BUY LONG' : 'SELL SHORT';
-    lines.push(`POSITIONING PLAN - ${brief.symbol} (USD\u24C8-M)`);
-    lines.push(`${dateStamp(now)} \u00B7 Action: ${actionText} \u00B7 Bias: ${brief.decision.bias} \u00B7 Data: ${brief.dataQuality.status}`);
+    lines.push(`POSITIONING PLAN - ${brief.symbol} (USDⓈ-M)`);
+    lines.push(`${dateStamp(now)} · Action: ${actionText} · Bias: ${brief.decision.bias} · Data: ${brief.dataQuality.status}`);
     if (setupMap) {
-      lines.push(`Mark: ${px(setupMap.mark)} \u00B7 Location: ${setupMap.location} \u00B7 Regime: ${setupMap.regime} \u00B7 15m trend: ${setupMap.ltfTrend}`);
+      lines.push(`Mark: ${px(setupMap.mark)} · Location: ${setupMap.location} · Regime: ${setupMap.regime} · 15m trend: ${setupMap.ltfTrend}`);
     }
 
     if (execution) {
       lines.push('');
       lines.push('EXECUTION');
-      lines.push(`Setup: ${execution.kind} (${execution.state}) \u00B7 id ${execution.setupId}`);
+      lines.push(`Setup: ${execution.kind} (${execution.state}) · id ${execution.setupId}`);
       lines.push(`Entry zone: ${px(execution.entryLow)} - ${px(execution.entryHigh)}`);
       lines.push(`Stop: ${px(execution.stopLoss)}`);
       const tpLine = execution.takeProfit2 !== undefined
-        ? `TP1 ${px(execution.takeProfit1)} \u00B7 TP2 ${px(execution.takeProfit2)}`
+        ? `TP1 ${px(execution.takeProfit1)} · TP2 ${px(execution.takeProfit2)}`
         : `TP1 ${px(execution.takeProfit1)} (no TP2 derived)`;
       lines.push(`Targets: ${tpLine}`);
-      lines.push(`R:R to TP1 (worst-case fill): ${execution.grossRewardRisk.toFixed(2)} gross \u00B7 ${execution.costAdjustedRewardRisk.toFixed(2)} after costs`);
-      lines.push(`Round-trip cost: ${execution.costInR.toFixed(2)}R \u00B7 Breakeven win rate: ${pct(execution.breakevenWinRate)}`);
+      lines.push(`R:R to TP1 (worst-case fill): ${execution.grossRewardRisk.toFixed(2)} gross · ${execution.costAdjustedRewardRisk.toFixed(2)} after costs`);
+      lines.push(`Round-trip cost: ${execution.costInR.toFixed(2)}R · Breakeven win rate: ${pct(execution.breakevenWinRate)}`);
       lines.push(`Trigger: ${execution.trigger}`);
       lines.push(`Flow hypothesis: ${execution.flowHypothesis}`);
-      if (execution.thesisExpiresAt !== null) lines.push(`Thesis expires: ${utcStamp(execution.thesisExpiresAt)} \u00B7 Entry state: ${execution.entryState}`);
+      if (execution.thesisExpiresAt !== null) lines.push(`Thesis expires: ${utcStamp(execution.thesisExpiresAt)} · Entry state: ${execution.entryState}`);
     } else {
       lines.push('');
       lines.push('EXECUTION');
@@ -277,8 +277,8 @@ export class PositioningPlanBuilder {
     if (risk && risk.sized) {
       const leveraged = risk.leverage > 0 ? ` @ ${risk.leverage}x` : '';
       lines.push(`Risk budget: ${usd(risk.riskBudget)} (${pct(risk.riskBudgetPct)} of ${usd(risk.equity)})`);
-      lines.push(`Size: ${risk.quantity} contracts \u00B7 Notional: ${usd(risk.notional)} \u00B7 Margin: ${usd(risk.marginRequired)}${leveraged}`);
-      lines.push(`Loss at stop: ${usd(risk.riskAmount)} (${pct(risk.riskAmountPct)} of equity) incl. fees ${usd(risk.feePerUnit * risk.quantity)} \u00B7 funding ${usd(risk.fundingPerUnit * risk.quantity)}`);
+      lines.push(`Size: ${risk.quantity} contracts · Notional: ${usd(risk.notional)} · Margin: ${usd(risk.marginRequired)}${leveraged}`);
+      lines.push(`Loss at stop: ${usd(risk.riskAmount)} (${pct(risk.riskAmountPct)} of equity) incl. fees ${usd(risk.feePerUnit * risk.quantity)} · funding ${usd(risk.fundingPerUnit * risk.quantity)}`);
       if (risk.warnings.length > 0) lines.push(`Warnings: ${risk.warnings.join('; ')}`);
     } else if (risk) {
       lines.push(`Sizing rejected: ${risk.rejection ?? 'unknown reason'}`);

@@ -672,12 +672,23 @@ export class BinanceService {
     await this.cancelAll(pos.symbol);
   }
 
-  /** Reduce-only partial take-profit. Paper and remote only: live keeps its server-side stops until the manager supports it. */
+  /** Reduce-only partial take-profit. Paper, remote, and live (reduce-only market order). */
   async reducePosition(pos: Position, qty: number): Promise<void> {
     if (!(qty > 0) || qty >= pos.qty) throw new Error(`Refusing partial ${qty} of ${pos.qty} ${pos.symbol}`);
     const broker = this.usableBroker();
     if (broker) return broker.reduce(pos, qty);
-    if (config.mode !== 'paper') throw new Error('Partial exits are not supported in live mode');
+    if (config.mode !== 'paper') {
+      // Live mode: reduce-only market order on the exchange
+      await this.openFuturesPosition({
+        symbol: pos.symbol,
+        side: pos.side === 'LONG' ? 'SELL' : 'BUY',
+        qty,
+        leverage: pos.leverage,
+        strategy: pos.strategy,
+        reduceOnly: true,
+      });
+      return;
+    }
     this.paper.openPosition({
       symbol: pos.symbol, side: pos.side === 'LONG' ? 'SELL' : 'BUY', qty, leverage: pos.leverage,
       strategy: pos.strategy, reduceOnly: true, exitReason: 'PARTIAL TP',

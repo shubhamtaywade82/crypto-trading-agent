@@ -22,8 +22,13 @@ export class StructureTrendAgent extends BaseAgent {
 
   private evaluateSymbol(symbol: string, state: MarketState): Signal | null {
     if (this.lastHandledTime.get(symbol) === state.generatedAt) return null;
-    const isBull = state.htfStructure.trend === 'BULLISH';
-    const isBear = state.htfStructure.trend === 'BEARISH';
+
+    // Only trade structure trend in confirmed trend regimes; structure breaks
+    // in RANGE/HIGH_VOL/TRANSITION are unreliable and produce choppy losses.
+    if (state.regime.regime !== 'TREND_UP' && state.regime.regime !== 'TREND_DOWN') return null;
+
+    const isBull = state.regime.trendDirection === 'BULLISH' && state.regime.regime === 'TREND_UP';
+    const isBear = state.regime.trendDirection === 'BEARISH' && state.regime.regime === 'TREND_DOWN';
     if (!isBull && !isBear) return null;
 
     // HTF discount for longs, premium for shorts

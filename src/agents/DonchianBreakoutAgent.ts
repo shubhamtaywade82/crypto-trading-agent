@@ -83,6 +83,8 @@ export class DonchianBreakoutAgent extends BaseAgent {
   }
 
   private analyzeSymbol(symbol: string, ctx: MarketContext): Signal | null {
+    // HIGH_VOL breakouts have negative expectancy (-$9.20/trade in replay); skip them.
+    if (ctx.marketState?.[symbol]?.regime?.regime === 'HIGH_VOL') return null;
     const raw = ctx.candles[symbol];
     if (!raw || raw.length < 50) return null;
 

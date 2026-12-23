@@ -12,6 +12,7 @@ import { circuitRiskMultiplier, clusterOf, riskLimitsFromConfig, type RiskLimits
 import { evaluateRisk, openRiskOf, type PortfolioView } from '../risk/riskEngine.js';
 import { isolatedLiquidationPrice, safestLeverage } from '../risk/liquidation.js';
 import { combinedSizeMultiplier, type SizeScaling } from '../risk/sizeMultipliers.js';
+import { averageCorrelationWithPositions } from '../risk/correlation.js';
 import type { PeakEquitySource } from '../risk/equityHwm.js';
 import { costAdjustedRr, minRrFor, type RrProfile } from '../risk/rrProfile.js';
 
@@ -127,7 +128,23 @@ export class RiskAgent extends BaseAgent {
     if (!signal.stopLoss || !signal.entry) return this.reject('missing entry/SL');
     if (Math.abs(signal.entry - signal.stopLoss) / signal.entry === 0) return this.reject('stop loss matches entry');
     if (isStopOnWrongSide(signal)) return this.reject('stop on wrong side of entry');
+    const corr = this.correlationCheck(signal, ctx);
+    if (corr) return this.reject(corr);
     return this.evaluateWithEngine(signal, ctx, opts);
+  }
+
+  /** Rejects entries that would stack highly correlated exposure. Returns a rejection reason or null. */
+  private correlationCheck(signal: Signal, ctx: MarketContext): string | null {
+    const threshold = config.correlationThreshold;
+    if (threshold <= 0) return null;
+    const positions = ctx.positions ?? [];
+    if (positions.length === 0) return null;
+    const positionSymbols = positions.map((p) => p.symbol);
+    const avgCorr = averageCorrelationWithPositions(signal.symbol, positionSymbols, ctx.candles as Record<string, { close: number }[]>);
+    if (avgCorr >= threshold) {
+      return `correlation risk: ${signal.symbol} avg correlation ${avgCorr.toFixed(2)} with open positions (threshold ${threshold})`;
+    }
+    return null;
   }
 
   private evaluateWithEngine(signal: Signal, ctx: MarketContext, opts: GateOptions): RiskDecision {

@@ -152,6 +152,8 @@ export class AlmaMtfChampionAgent extends BaseAgent {
   }
 
   private analyzeSymbol(symbol: string, ctx: MarketContext): Signal | null {
+    // HIGH_VOL entries have negative expectancy (-$9.20/trade in replay); skip them.
+    if (ctx.marketState?.[symbol]?.regime?.regime === 'HIGH_VOL') return null;
     const rawCandles = ctx.candles[symbol];
     if (!rawCandles || rawCandles.length < 100) return null;
 

@@ -6,6 +6,7 @@ import type { DecisionContext } from '../market/VolatilityPhase.js';
 
 /** Terminal status of a decision; every candidate follows exactly one of these paths. */
 export type DecisionStatus =
+  | 'PENDING'
   | 'EXECUTED'
   | 'RISK_REJECTED'
   | 'VETOED'

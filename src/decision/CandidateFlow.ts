@@ -9,8 +9,23 @@ import { config } from '../config.js';
 import { breakevenWinRate } from '../risk/rrProfile.js';
 import { decisionContextOf } from '../market/VolatilityPhase.js';
 
-/** Agents whose candidates resolve through signal fusion; everyone else passes through directly. */
-export const FUSION_AGENTS: ReadonlySet<string> = new Set(['STRUCTURE-TREND-η', 'STRUCT-LIQ-η', 'MEAN-REVERT-θ', 'CROWDING-ι']);
+/** Agents whose candidates resolve through signal fusion; everyone else passes through directly.
+ *
+ * All directional OPEN_ agents are fused so that at most one intent per symbol reaches the risk
+ * gate. Agents without entry/SL/TP (e.g. FUNDING-ARB-α) and paper-only feature agents
+ * (e.g. ADAPTIVE-ST-ζ) are intentionally excluded — they cannot produce a TradeIntent.
+ */
+export const FUSION_AGENTS: ReadonlySet<string> = new Set([
+  'STRUCTURE-TREND-η',
+  'STRUCT-LIQ-η',
+  'MEAN-REVERT-θ',
+  'CROWDING-ι',
+  'ALMA-CHAMPION-λ',
+  'EMA-SWING-ν',
+  'SQUEEZE-EXP-ξ',
+  'DONCHIAN-SURGE-ο',
+  'TREND-ENS-μ',
+]);
 
 export interface RoutedOut {
   agent: string;
@@ -150,7 +165,7 @@ export function buildDecisionRecord(input: DecisionRecordInput): DecisionRecord 
     takeProfit: signal.takeProfit ?? null,
     notionalUsdt: signal.notionalUsdt ?? decision.positionSizeUsdt,
     riskDecision: { approved: decision.approved, size: decision.positionSizeUsdt, leverage: decision.leverage, reason: decision.reason },
-    status: decision.approved ? 'EXECUTED' : 'RISK_REJECTED',
+    status: decision.approved ? 'PENDING' : 'RISK_REJECTED',
     rejectionReason: decision.approved ? null : decision.reason,
     ...(state ? { context: decisionContextOf(state.regime, state.timeframes['15m']) } : {}),
   };

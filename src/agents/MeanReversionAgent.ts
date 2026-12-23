@@ -23,6 +23,10 @@ export class MeanReversionAgent extends BaseAgent {
   private evaluateSymbol(symbol: string, state: MarketState): Signal | null {
     if (this.lastHandledTime.get(symbol) === state.generatedAt) return null;
 
+    // Mean reversion only works in range-bound regimes. In TREND_UP/TREND_DOWN
+    // fading the trend is the classic death-by-repeated-fading failure mode.
+    if (state.regime.regime !== 'RANGE') return null;
+
     const mr = state.meanReversion;
     const atr = state.timeframes['15m'].atr14 ?? 0;
     if (mr.zscore === null || atr <= 0) return null;

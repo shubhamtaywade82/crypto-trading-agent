@@ -105,6 +105,7 @@ function context(state: MarketState): MarketContext {
 test('StructureTrendAgent emits OPEN_LONG in discount with bullish HTF and LTF break', async () => {
   const state = mockMarketState({
     mark: 94,
+    regime: { ...mockMarketState().regime, regime: 'TREND_UP', trendDirection: 'BULLISH' },
     htfStructure: { ...mockMarketState().htfStructure, trend: 'BULLISH' },
     pricing: { high: 110, low: 90, equilibrium: 100, positionPct: 20, premium: false, discount: true },
     ltfStructure: {

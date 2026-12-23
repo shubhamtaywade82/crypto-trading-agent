@@ -42,6 +42,9 @@ export class CrowdingAgent extends BaseAgent {
 
   private evaluateSymbol(symbol: string, state: MarketState): Signal | null {
     if (this.lastHandledTime.get(symbol) === state.generatedAt) return null;
+    // CROWDING-ι loses money in TREND_UP (-$39.74/trade) and TRANSITION (-$46.32/trade).
+    // Only RANGE (+$10.01) and TREND_DOWN (-$8.43, marginal) are allowed.
+    if (state.regime.regime === 'TREND_UP' || state.regime.regime === 'TRANSITION') return null;
     const fade = crowdingFade(state, this.minimumRewardRisk);
     if (!fade) return null;
     this.lastHandledTime.set(symbol, state.generatedAt);

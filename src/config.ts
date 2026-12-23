@@ -33,7 +33,8 @@ export const EnvSchema = z.object({
    * Off by default: tev1 is a local fine-tune behind /v1/systemone, which Ollama Cloud does not serve.
    */
   TEV1_GATE: z.enum(['off', 'shadow', 'on']).default('off'),
-  /** Host serving Ollama /v1/systemone. Defaults to OLLAMA_HOST, but can be set separately (e.g. local daemon when OLLAMA_HOST is cloud). */
+  /** Host serving Ollama /v1/systemone. Defaults to a local daemon (http://127.0.0.1:11434) when OLLAMA_HOST is a cloud
+   *  endpoint, since tev1 models are local fine-tunes not available on Ollama Cloud. */
   TEV1_HOST: z.string().optional(),
   /** Model tag sent to /v1/systemone; tev1:4b is the more accurate baseline, tev1:0.8b the memory-budget fallback. */
   TEV1_MODEL: z.string().default('tev1:4b'),
@@ -57,11 +58,13 @@ export const EnvSchema = z.object({
   MIN_STOP_ATR: z.coerce.number().positive().default(1.2),
   /** Minimum clearance in ATR between the stop and the liquidation price. Leverage is lowered until it holds. */
   MIN_LIQ_BUFFER_ATR: z.coerce.number().positive().default(1),
+  /** Average correlation between a candidate symbol and open positions above which the entry is refused. 0 disables. */
+  CORRELATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   /** What an account drawdown past MAX_DRAWDOWN_PCT does: flatten and halt (default), or only block new entries. */
   DRAWDOWN_BREACH_ACTION: z.enum(['block', 'flatten']).default('flatten'),
-  SYMBOLS: z.string().default('BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT'),
-  /** Streamed for market context but refused for entries by the risk gate. Set to '' to make them tradable. */
-  CONTEXT_ONLY_SYMBOLS: z.string().default('BTCUSDT'),
+  SYMBOLS: z.string().default('BTCUSDT,ETHUSDT,SOLUSDT'),
+  /** Streamed for market context but refused for entries by the risk gate. Set to '' to make them tradable. XRPUSDT is context-only after expectancy analysis showed -$93.98/trade. */
+  CONTEXT_ONLY_SYMBOLS: z.string().default('BTCUSDT,XRPUSDT'),
   MAX_DAILY_LOSS_PCT: z.coerce.number().positive().default(3),
   MAX_LOSS_STREAK: z.coerce.number().int().positive().default(4),
   MAX_CONCURRENT_POSITIONS: z.coerce.number().int().positive().optional(),
@@ -126,6 +129,17 @@ export const EnvSchema = z.object({
   STRUCT_LIQ: z.enum(['off', 'on']).default('on'),
   STRUCT_LIQ_MAX_SWEEP_AGE_CANDLES: z.coerce.number().int().min(1).default(6),
   STRUCT_LIQ_MIN_REWARD_RISK: z.coerce.number().min(0).default(1.5),
+  /** Disabled by default: STRUCTURE-TREND-η showed -$43.09 expectancy in replay. Re-enable only after entry edge is fixed. */
+  STRUCTURE_TREND: z.enum(['off', 'on']).default('off'),
+  /** Disabled by default: generates OPEN_FUNDING_SHORT signals that RiskAgent always
+   *  rejects — a perp-only short is directional, not a delta-neutral hedge. A true
+   *  funding harvest needs a spot leg, which is not implemented. Re-enable only after
+   *  spot trading is wired. */
+  FUNDING_ARB: z.enum(['off', 'on']).default('off'),
+  /** Disabled by default: 0/3 profitable folds in walk-forward, -0.08 E[R] at base costs. */
+  MEAN_REVERT: z.enum(['off', 'on']).default('off'),
+  /** Disabled by default: 1/3 profitable folds, -0.11 E[R] at base costs. */
+  MOMENTUM: z.enum(['off', 'on']).default('off'),
   /** CROWDING-ι only trades when an untaken liquidity pool pays at least this multiple of its stop distance. */
   CROWDING_MIN_REWARD_RISK: z.coerce.number().min(0).default(1.5),
   EVENTS_PATH: pathWithDefault('data/events.jsonl'),
@@ -146,6 +160,8 @@ export const EnvSchema = z.object({
   PUBLIC_USDM_EXTRAS: z.enum(['off', 'on']).default('off'),
   /** A book older than this reads STALE in the public context. */
   PUBLIC_QUOTE_STALE_MS: z.coerce.number().int().positive().default(15_000),
+  /** In paper mode, flatten all positions if the feed is stale (HALT on all symbols) for this long. 0 disables. */
+  FEED_OUTAGE_FLATTEN_MS: z.coerce.number().int().nonnegative().default(300_000),
   PUBLIC_FUNDING_REFRESH_MS: z.coerce.number().int().positive().default(300_000),
   RESEARCH_LEDGER_PATH: pathWithDefault('data/research-events.jsonl'),
   /** Gross reward:risk a setup scenario must offer to be built at all (the quality gate then re-checks it after costs). */
@@ -287,6 +303,7 @@ export const config = {
   },
   risk: riskFromEnv(env),
   riskEngine: env.RISK_ENGINE,
+  correlationThreshold: env.CORRELATION_THRESHOLD,
   drawdownBreachAction: env.DRAWDOWN_BREACH_ACTION,
   entryOrderTtlMs: env.ENTRY_ORDER_TTL_MS,
   /** Cap on summed loss-at-stop of open positions plus the new trade, % of equity. */
@@ -323,7 +340,7 @@ export const config = {
   },
   tev1: {
     gate: env.TEV1_GATE,
-    host: env.TEV1_HOST?.trim() || env.OLLAMA_HOST,
+    host: env.TEV1_HOST?.trim() || (env.OLLAMA_HOST.includes('localhost') || env.OLLAMA_HOST.includes('127.0.0.1') ? env.OLLAMA_HOST : 'http://127.0.0.1:11434'),
     model: env.TEV1_MODEL,
     timeoutMs: env.TEV1_TIMEOUT_MS,
     minConfidence: env.TEV1_MIN_CONFIDENCE,
@@ -358,6 +375,18 @@ export const config = {
     maxSweepAgeCandles: env.STRUCT_LIQ_MAX_SWEEP_AGE_CANDLES,
     minimumRewardRisk: env.STRUCT_LIQ_MIN_REWARD_RISK,
   },
+  structureTrend: {
+    enabled: env.STRUCTURE_TREND === 'on',
+  },
+  fundingArb: {
+    enabled: env.FUNDING_ARB === 'on',
+  },
+  meanRevert: {
+    enabled: env.MEAN_REVERT === 'on',
+  },
+  momentum: {
+    enabled: env.MOMENTUM === 'on',
+  },
   eventsPath: env.EVENTS_PATH,
   notificationsPath: env.NOTIFICATIONS_PATH,
   candidateMinRr: env.CANDIDATE_MIN_RR,
@@ -374,6 +403,7 @@ export const config = {
     staleMs: env.PUBLIC_QUOTE_STALE_MS,
     fundingRefreshMs: env.PUBLIC_FUNDING_REFRESH_MS,
   },
+  feedOutageFlattenMs: env.FEED_OUTAGE_FLATTEN_MS,
   researchLedgerPath: env.RESEARCH_LEDGER_PATH,
   regime: {
     scored: env.REGIME_MODEL === 'scored',

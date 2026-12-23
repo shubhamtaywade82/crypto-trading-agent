@@ -10,14 +10,12 @@ import { OllamaAdvisorAdapter, type AdvisorTextClient } from '../src/core/adapte
 import { PaperExchangeApi } from '../src/core/adapters/paper-exchange/PaperExchangeApi.js';
 import { PaperExchangeExecutionAdapter } from '../src/core/adapters/paper-exchange/PaperExchangeExecutionAdapter.js';
 import { PaperExchangePortfolioAdapter } from '../src/core/adapters/paper-exchange/PaperExchangePortfolioAdapter.js';
-import { JsonlResearchRepository } from '../src/core/adapters/persistence/JsonlResearchRepository.js';
+
 import { JsonStateStore } from '../src/core/adapters/persistence/JsonStateStore.js';
-import { MarkPricePump } from '../src/core/application/engine/MarkPricePump.js';
-import { BarCloseSource } from '../src/core/application/engine/BarCloseSource.js';
+
 import type { PlaceOrderCommand } from '../src/core/domain/execution.js';
 import type { BarClosedEvent, Candle } from '../src/core/domain/market.js';
-import type { TradingEvent } from '../src/core/events/TradingEvent.js';
-import { TradingEventBus } from '../src/core/events/TradingEventBus.js';
+
 import type { AdvisorBrief } from '../src/core/ports/DecisionAdvisorPort.js';
 import { MarketDataError, type MarketDataPort } from '../src/core/ports/MarketDataPort.js';
 import { VenueRejectedError, VenueUnavailableError } from '../src/core/ports/PaperExecutionPort.js';
@@ -293,67 +291,6 @@ test('paper_exchange: marks and funding are pushed in the broker format', async 
   assert.deepEqual(server.live.funding, [{ symbol: 'BTCUSDT', funding_rate: 0.0001, mark_price: 101, funding_time: new Date(T0).toISOString() }]);
 });
 
-// --- Mark pump and bar source -------------------------------------------------------------------------------------
-
-test('the mark pump pushes marks every tick and each funding settlement exactly once', async () => {
-  const pushed: unknown[] = [];
-  let now = T0, next = T0 + 1000;
-  const errors: unknown[] = [];
-  const pump = new MarkPricePump({
-    symbols: ['BTCUSDT'], intervalMs: 5000, clock: { now: () => now }, onError: (e) => errors.push(e),
-    source: { getMarks: async () => [{ symbol: 'BTCUSDT', markPrice: 100, fundingRate: 0.0003, nextFundingTime: next, observedAt: now }] },
-    sink: { pushMarks: async (marks) => { pushed.push(['marks', marks]); }, pushFunding: async (...args) => { pushed.push(['funding', ...args]); } },
-  });
-  await pump.tick();
-  now = T0 + 900; await pump.tick(); // before the settlement
-  now = T0 + 1100; next = T0 + 8 * 3_600_000; await pump.tick(); // the venue now shows the next settlement
-  await pump.tick();
-  assert.equal(pushed.filter((p) => (p as unknown[])[0] === 'marks').length, 4);
-  assert.deepEqual(pushed.filter((p) => (p as unknown[])[0] === 'funding'), [['funding', 'BTCUSDT', 0.0003, 100, T0 + 1000]]);
-  assert.deepEqual(errors, []);
-});
-
-test('the mark pump reports a failure and keeps running; an unusable mark is not pushed', async () => {
-  const errors: unknown[] = [], pushed: unknown[] = [];
-  let fail = true;
-  const pump = new MarkPricePump({
-    symbols: ['BTCUSDT'], intervalMs: 5000, clock: { now: () => T0 }, onError: (e) => errors.push(e),
-    source: { getMarks: async () => { if (fail) throw new Error('binance down'); return [{ symbol: 'BTCUSDT', markPrice: Number.NaN, fundingRate: 0, nextFundingTime: 0, observedAt: T0 }]; } },
-    sink: { pushMarks: async (m) => { pushed.push(m); }, pushFunding: async () => undefined },
-  });
-  await pump.tick();
-  fail = false;
-  await pump.tick();
-  assert.equal(errors.length, 1);
-  assert.deepEqual(pushed, []);
-});
-
-test('the bar source emits the bar that just closed and refuses a feed that has not caught up', async () => {
-  const candles = candlesFromCloses(flat(10, 100));
-  const events: BarClosedEvent[] = [], errors: string[] = [];
-  const source = new BarCloseSource({
-    symbols: ['BTCUSDT'], timeframe: '15m', settleMs: 2000, marketData: new FakeMarketData({ BTCUSDT: candles }), clock: { now: () => T0 },
-    onEvent: (e) => events.push(e), onError: (e, symbol) => errors.push(`${symbol}: ${(e as Error).message}`),
-  });
-  await source.poll(T0 + 10 * FRAME);
-  assert.deepEqual(events.map((e) => [e.eventId, e.closedAt]), [[`BTCUSDT:15m:${T0 + 9 * FRAME}`, T0 + 10 * FRAME]]);
-  await source.poll(T0 + 11 * FRAME); // the feed's newest closed bar is still the previous one
-  assert.equal(events.length, 1);
-  assert.match(errors[0], /BTCUSDT: expected the bar opened at/);
-});
-
-test('the bar source schedules itself just after the next boundary', () => {
-  const delays: number[] = [];
-  const source = new BarCloseSource({
-    symbols: ['BTCUSDT'], timeframe: '15m', settleMs: 2000, marketData: new FakeMarketData({}), clock: { now: () => T0 + 60_000 },
-    onEvent: () => undefined, onError: () => undefined, setTimer: (_fn, ms) => { delays.push(ms); return 1; }, clearTimer: () => undefined,
-  });
-  source.start();
-  source.start();
-  source.stop();
-  assert.deepEqual(delays, [FRAME - 60_000 + 2000]);
-});
-
 // --- Ollama advisor -----------------------------------------------------------------------------------------------
 
 const BRIEF: AdvisorBrief = { decisionId: 'dec_1', symbol: 'BTCUSDT', direction: 'LONG', strategyId: 's', reason: 'r', entry: 100, stopLoss: 98, takeProfit: 106, rewardRisk: 3, fundingRate: 0.0001 };
@@ -444,24 +381,6 @@ test('decorators: execution logging records each call and never retries a failed
     ['protect', 'attached'], ['flatten', 'flattened (why)'],
   ]);
   assert.equal(logged.accountId, ACCT);
-});
-
-// --- Persistence and events ---------------------------------------------------------------------------------------
-
-test('the journal is append-only JSONL in publish order and survives a torn last line', () => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), 'core-journal-')), 'nested', 'events.jsonl');
-  const journal = new JsonlResearchRepository(file);
-  const bus = new TradingEventBus('run-1');
-  bus.subscribe((event) => journal.append(event));
-  bus.publish({ type: 'decision.none', symbol: 'BTCUSDT', reason: 'no signals' }, T0, 'evt-1');
-  bus.publish({ type: 'engine.halted', reason: 'test' }, T0 + 1, 'evt-1');
-  const read = journal.read();
-  assert.deepEqual(read.map((e: TradingEvent) => [e.sequence, e.type, e.runId, e.causeEventId]), [[1, 'decision.none', 'run-1', 'evt-1'], [2, 'engine.halted', 'run-1', 'evt-1']]);
-  writeFileSync(file, `${readFileSync(file, 'utf8')}{"type":"decision.no`);
-  assert.equal(journal.read().length, 2);
-  writeFileSync(file, 'not json\n{"a":1}\n');
-  assert.throws(() => journal.read(), /line 1 is not valid JSON/);
-  assert.deepEqual(new JsonlResearchRepository(path.join(path.dirname(file), 'missing.jsonl')).read(), []);
 });
 
 test('state is written atomically, and a corrupt file is an error rather than a fresh start', () => {

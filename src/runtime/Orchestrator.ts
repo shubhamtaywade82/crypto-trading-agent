@@ -131,6 +131,8 @@ export class Orchestrator extends EventEmitter {
   private readonly stopsInFlight = new Set<string>();
   private liveStateError: string | null = null;
   private drawdownBreached = false;
+  /** Epoch ms when the feed first went stale (all symbols HALT); null when the feed is healthy. */
+  private feedStaleSince: number | null = null;
   private timer: NodeJS.Timeout | null = null;
   /** Long CE/PE book beside the futures fleet (src/options); null when OPTIONS=off or its configuration was refused. */
   private optionsDesk: OptionsDesk | null = null;
@@ -222,10 +224,11 @@ export class Orchestrator extends EventEmitter {
       this.donchianBreakout,
       // Research port awaiting forward evidence: paper only, like the adaptive SuperTrend
       ...(config.mode === 'paper' ? [this.trendEnsemble] : []),
-      new FundingArbAgent(this.binance),
+      ...(config.fundingArb.enabled ? [new FundingArbAgent(this.binance)] : []),
       new MomentumAgent(this.binance),
       ...(config.mode === 'paper' ? [this.adaptive] : []),
-      this.structureTrend, this.meanRevert, this.crowding,
+      ...(config.structureTrend.enabled ? [this.structureTrend] : []),
+      this.meanRevert, this.crowding,
       ...(config.structLiq.enabled ? [this.structLiq] : []),
     ];
     this.risk = deps.risk ?? new RiskAgent(this.binance, { killSwitch: this.killSwitch, hwm: this.hwm.forMode(config.mode), rrProfile: loadRrProfile(config.rrProfilePath), requireApproval: this.requireApproval, approvedStrategies: this.approved, contextOnlySymbols: config.contextOnlySymbols });
@@ -267,10 +270,15 @@ export class Orchestrator extends EventEmitter {
       ? 'LIVE position manager in SHADOW mode: it logs what it would do (partials, breakeven, trail) and sends no orders; exchange-side stops keep protecting positions'
       : 'LIVE position manager is ON: it sends real reduce-only orders and replaces exchange stop orders. Not exercised against the real exchange in CI; watch the first trades', 'warn');
     if (!config.structLiq.enabled) this.log('SYSTEM', `${this.structLiq.id} disabled by STRUCT_LIQ=off`, 'warn');
+    if (config.tev1.gate !== 'off') this.log('SYSTEM', `TEV1 gate ${config.tev1.gate}: model ${config.tev1.model} on ${config.tev1.host} — ensure the model is installed (ollama pull ${config.tev1.model}) and the host is reachable; 404/timeout errors will block entries in enforced mode`, config.tev1.gate === 'shadow' ? 'info' : 'warn');
     else if (
       config.structLiq.maxSweepAgeCandles !== DEFAULT_STRUCTURE_LIQUIDITY_OPTIONS.maxSweepAgeCandles
       || config.structLiq.minimumRewardRisk !== DEFAULT_STRUCTURE_LIQUIDITY_OPTIONS.minimumRewardRisk
     ) this.log('SYSTEM', `${this.structLiq.id} tuned: maxSweepAgeCandles=${config.structLiq.maxSweepAgeCandles}, minimumRewardRisk=${config.structLiq.minimumRewardRisk}`, 'info');
+    if (!config.structureTrend.enabled) this.log('SYSTEM', `${this.structureTrend.id} disabled by STRUCTURE_TREND=off (expectancy -$43.09/trade in replay; re-enable after entry edge is fixed)`, 'warn');
+    if (!config.fundingArb.enabled) this.log('SYSTEM', `FUNDING-ARB-α disabled by FUNDING_ARB=off (perp-only short is directional, not delta-neutral; rejected by RiskAgent until spot leg is wired)`, 'warn');
+    if (!config.meanRevert.enabled) this.log('SYSTEM', `${this.meanRevert.id} disabled by MEAN_REVERT=off (0/3 profitable folds in walk-forward, -0.08 E[R] at base costs)`, 'warn');
+    if (!config.momentum.enabled) this.log('SYSTEM', `MOMENTUM-γ disabled by MOMENTUM=off (1/3 profitable folds, -0.11 E[R] at base costs)`, 'warn');
     if (config.mode === 'paper' && config.paperExchange) this.log('SYSTEM', `Paper trading routed through ${config.paperExchange.url} (account ${config.paperExchange.accountId})`, 'info');
     // Trading writes present the paper_exchange lease. Until it is held they are refused locally, so a lease another process holds places no orders.
     this.binance.startPaperExchangeLease((message, level) => this.log('SYSTEM', message, level));
@@ -495,6 +503,7 @@ export class Orchestrator extends EventEmitter {
     const ctx = await this.gatherContext();
     await this.guardEmergencyDrawdown(ctx);
     await this.guardAccountDrawdown(ctx);
+    await this.guardFeedOutage(ctx);
     for (const { message, isFailure } of await this.binance.settleFunding(ctx)) this.log('SYSTEM', message, isFailure ? 'error' : 'info');
     for (const resolved of this.ledger.resolvePredictions(ctx.marks)) {
       this.log('SYSTEM', 'LEARNING ' + resolved.actorId + ' ' + resolved.symbol + ': ' + (resolved.correct ? 'correct' : 'incorrect') + ' after ' + resolved.horizonMinutes + 'm (' + resolved.realizedReturnPct?.toFixed(2) + '%)', 'info');
@@ -550,6 +559,36 @@ export class Orchestrator extends EventEmitter {
     for (const pos of ctx.positions ?? []) {
       await this.binance.closePosition(pos).catch((err: unknown) => this.logFailure(`Drawdown close ${pos.symbol} failed`, err));
     }
+  }
+
+  /**
+   * Feed-outage flattening: in paper mode, if the feed is stale (HALT on all symbols) for longer than
+   * FEED_OUTAGE_FLATTEN_MS, close all positions since the bot cannot evaluate exits without price ticks.
+   * Live mode keeps exchange-side stops, so it does not need this.
+   */
+  private async guardFeedOutage(ctx: CycleContext): Promise<void> {
+    const threshold = config.feedOutageFlattenMs;
+    if (threshold <= 0 || config.mode !== 'paper') return;
+    const safety = ctx.safety ?? {};
+    const allHalt = config.symbols.length > 0 && config.symbols.every((s) => safety[s]?.level === 'HALT');
+    if (!allHalt) {
+      if (this.feedStaleSince !== null) this.log('SYSTEM', 'feed recovered; feed-outage flatten timer reset', 'info');
+      this.feedStaleSince = null;
+      return;
+    }
+    if (this.feedStaleSince === null) {
+      this.feedStaleSince = Date.now();
+      this.log('SYSTEM', 'feed is stale (HALT on all symbols); flatten timer started', 'warn');
+      return;
+    }
+    const staleMs = Date.now() - this.feedStaleSince;
+    if (staleMs < threshold) return;
+    // Flatten all positions
+    this.log('SYSTEM', `FEED OUTAGE: feed stale for ${Math.round(staleMs / 1000)}s (threshold ${Math.round(threshold / 1000)}s); flattening all positions`, 'error');
+    for (const pos of ctx.positions ?? []) {
+      await this.binance.closePosition(pos).catch((err: unknown) => this.logFailure(`Feed-outage close ${pos.symbol} failed`, err));
+    }
+    this.feedStaleSince = null; // reset after flattening
   }
 
   private async cancelRestingEntries(why: string): Promise<void> {

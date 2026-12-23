@@ -1,6 +1,17 @@
 import { OllamaClient } from '@nemesis-oss/ollama-sdk';
 import { config } from '../config.js';
 import { jsonFormatFor, parseJsonLoose } from './jsonMode.js';
+import { OpenAIAdvisorClient } from './openaiCompat.js';
+
+/** The model to use for LLM calls: OpenAI-compatible model when configured, otherwise Ollama model. */
+export function llmModel(): string {
+  return config.ollama.openaiCompat?.model ?? config.ollama.model;
+}
+
+/** The host to use for jsonFormatFor: OpenAI-compatible host when configured. */
+export function llmHost(): string {
+  return config.ollama.openaiCompat?.host ?? config.ollama.host;
+}
 import type { Position, LogEntry, VetoSnapshot } from '../types.js';
 import type { OptionVetoSnapshot } from '../options/types.js';
 
@@ -83,13 +94,16 @@ export class OllamaAdvisor {
   constructor(clientOverride?: AdvisorClient) {
     if (clientOverride) {
       this.clients = [clientOverride];
+    } else if (config.ollama.openaiCompat) {
+      const { host, apiKey, model } = config.ollama.openaiCompat;
+      this.clients = [new OpenAIAdvisorClient({ host, apiKey, model, timeoutMs: VETO_TIMEOUT_MS })];
     } else if (config.ollama.apiKeys.length > 0) {
       this.clients = config.ollama.apiKeys.map((apiKey) => clientFor({ apiKey }));
     } else {
       this.clients = [clientFor()];
     }
     const fb = clientOverride ? null : config.ollama.fallback;
-    if (fb) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
+    if (fb && !config.ollama.openaiCompat) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
     this.initialPing = this.ping();
   }
 
@@ -97,11 +111,11 @@ export class OllamaAdvisor {
     return this.available;
   }
 
-  async generateJson<T>(prompt: string, model = config.ollama.model): Promise<T | null> {
+  async generateJson<T>(prompt: string, model = llmModel()): Promise<T | null> {
     if (!this.available && Date.now() - this.lastPingAt >= PING_INTERVAL_MS) await this.ping();
     if (!this.available) return null;
     try {
-      const text = await this.executeGenerate({ model, prompt, ...jsonFormatFor(config.ollama.host) });
+      const text = await this.executeGenerate({ model, prompt, ...jsonFormatFor(llmHost()) });
       try {
         return parseJsonLoose(text) as T;
       } catch {
@@ -165,7 +179,7 @@ export class OllamaAdvisor {
       'Reply with JSON only: {"verdict":"PROCEED"|"VETO","reason":"<max 15 words>"}. ' +
       'VETO only for a concrete reason such as an overextended entry or crowded funding.';
     try {
-      const text = await this.executeGenerate({ model: config.ollama.model, prompt, ...jsonFormatFor(config.ollama.host) });
+      const text = await this.executeGenerate({ model: llmModel(), prompt, ...jsonFormatFor(llmHost()) });
       return parseVerdict(text);
     } catch (err) {
       return { verdict: 'PROCEED', reason: `advisor error: ${(err as Error).message}` };
@@ -186,7 +200,7 @@ export class OllamaAdvisor {
       'VETO only for a concrete reason such as an exhausted move, expensive implied volatility versus realized, ' +
       'or a breakeven move the trend is unlikely to cover before expiry.';
     try {
-      const text = await this.executeGenerate({ model: config.ollama.model, prompt, ...jsonFormatFor(config.ollama.host) });
+      const text = await this.executeGenerate({ model: llmModel(), prompt, ...jsonFormatFor(llmHost()) });
       return parseVerdict(text);
     } catch (err) {
       return { verdict: 'PROCEED', reason: `advisor error: ${(err as Error).message}` };
@@ -197,7 +211,7 @@ export class OllamaAdvisor {
     if (!this.available) return null;
     try {
       const prompt = `You are a crypto futures risk analyst. Portfolio: ${JSON.stringify(positions.slice(0, 3))}. Recent signals: ${signals.slice(-5).join('; ')}. Provide ONE sentence risk assessment, max 20 words.`;
-      const text = await this.executeGenerate({ model: config.ollama.model, prompt });
+      const text = await this.executeGenerate({ model: llmModel(), prompt });
       return {
         ts: Date.now(),
         agent: 'SYSTEM',
@@ -218,7 +232,7 @@ export class OllamaAdvisor {
         ? `Equity: $${context.equity.toFixed(2)}, Positions: ${context.positions.length}`
         : 'Portfolio: active';
       const prompt = `You are an institutional crypto risk advisor. Context: ${portfolioBrief}. Question: ${question}. Answer concisely in at most 25 words.`;
-      const text = await this.executeGenerate({ model: config.ollama.model, prompt });
+      const text = await this.executeGenerate({ model: llmModel(), prompt });
       return {
         ts: Date.now(),
         agent: 'SYSTEM',

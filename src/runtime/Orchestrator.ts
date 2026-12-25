@@ -262,6 +262,7 @@ export class Orchestrator extends EventEmitter {
     if (this.requireApproval) this.log('SYSTEM', `LIVE: ${this.approved.size === 0 ? 'no strategies approved, nothing will trade (run scripts/live-readiness.ts)' : `approved strategies: ${[...this.approved].join(', ')}`}`, this.approved.size === 0 ? 'warn' : 'info');
     this.binance.setEntryLog((message, level) => this.log('SYSTEM', message, level));
     this.log('SYSTEM', `Orchestrator started in ${config.mode.toUpperCase()} mode`, 'info');
+    this.log('SYSTEM', `LLM provider: ${config.ollama.openCodeGo ? 'OpenCode Go (' + config.ollama.openCodeGo.model + ')' : 'Ollama (' + config.ollama.host + ', ' + config.ollama.model + ')'}`, 'info');
     announceStartup({ killSwitch: this.killSwitch, hooks: this.hooks, warn: (message) => this.log('SYSTEM', message, 'warn') });
     const dropped = this.binance.dropUnlistedPositions(config.symbols);
     if (dropped.length) this.log('SYSTEM', `Dropped ${dropped.length} saved position(s) outside SYMBOLS: ${dropped.join(', ')}`, 'warn');

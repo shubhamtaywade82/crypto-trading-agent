@@ -1,7 +1,7 @@
 import { OllamaClient } from '@nemesis-oss/ollama-sdk';
 import { config } from '../config.js';
-import { OpenAIAdvisorClient } from '../ollama/openaiCompat.js';
-import { llmModel, llmHost } from '../ollama/advisor.js';
+import { OpenCodeGoAdvisorClient } from '../ollama/opencodeGo.js';
+import { llmModel } from '../ollama/advisor.js';
 import { briefNarrativeSchema } from './schemas.js';
 import type { MarketBrief } from './types.js';
 import { z } from 'zod';
@@ -41,9 +41,9 @@ export class MarketBriefNarrator {
     this.model = model ?? llmModel();
     if (client !== undefined) {
       this.client = client;
-    } else if (config.ollama.openaiCompat) {
-      const { host, apiKey, model: m } = config.ollama.openaiCompat;
-      this.client = new OpenAIAdvisorClient({ host, apiKey, model: m, timeoutMs: 15_000 });
+    } else if (config.ollama.openCodeGo) {
+      const { apiKey, model: m } = config.ollama.openCodeGo;
+      this.client = new OpenCodeGoAdvisorClient({ apiKey, model: m, timeoutMs: 15_000 });
     } else {
       this.client = Boolean(config.ollama.host)
         ? (new OllamaClient({ baseUrl: config.ollama.host, timeoutMs: 15_000 }) as unknown as NarratorClient)

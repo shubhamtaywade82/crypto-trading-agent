@@ -1,16 +1,16 @@
 import { OllamaClient } from '@nemesis-oss/ollama-sdk';
 import { config } from '../config.js';
 import { jsonFormatFor, parseJsonLoose } from './jsonMode.js';
-import { OpenAIAdvisorClient } from './openaiCompat.js';
+import { OpenCodeGoAdvisorClient } from './opencodeGo.js';
 
-/** The model to use for LLM calls: OpenAI-compatible model when configured, otherwise Ollama model. */
+/** The model to use for LLM calls: OpenCode Go model when configured, otherwise Ollama model. */
 export function llmModel(): string {
-  return config.ollama.openaiCompat?.model ?? config.ollama.model;
+  return config.ollama.openCodeGo?.model ?? config.ollama.model;
 }
 
-/** The host to use for jsonFormatFor: OpenAI-compatible host when configured. */
+/** The host to use for jsonFormatFor: Ollama host (OpenCode Go doesn't need jsonFormatFor). */
 export function llmHost(): string {
-  return config.ollama.openaiCompat?.host ?? config.ollama.host;
+  return config.ollama.host;
 }
 import type { Position, LogEntry, VetoSnapshot } from '../types.js';
 import type { OptionVetoSnapshot } from '../options/types.js';
@@ -94,16 +94,16 @@ export class OllamaAdvisor {
   constructor(clientOverride?: AdvisorClient) {
     if (clientOverride) {
       this.clients = [clientOverride];
-    } else if (config.ollama.openaiCompat) {
-      const { host, apiKey, model } = config.ollama.openaiCompat;
-      this.clients = [new OpenAIAdvisorClient({ host, apiKey, model, timeoutMs: VETO_TIMEOUT_MS })];
+    } else if (config.ollama.openCodeGo) {
+      const { apiKey, model } = config.ollama.openCodeGo;
+      this.clients = [new OpenCodeGoAdvisorClient({ apiKey, model, timeoutMs: VETO_TIMEOUT_MS })];
     } else if (config.ollama.apiKeys.length > 0) {
       this.clients = config.ollama.apiKeys.map((apiKey) => clientFor({ apiKey }));
     } else {
       this.clients = [clientFor()];
     }
     const fb = clientOverride ? null : config.ollama.fallback;
-    if (fb && !config.ollama.openaiCompat) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
+    if (fb && !config.ollama.openCodeGo) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
     this.initialPing = this.ping();
   }
 

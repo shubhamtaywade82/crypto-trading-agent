@@ -13,10 +13,10 @@ export const EnvSchema = z.object({
   // Ollama Cloud free tier (2026-11): beam, gemma4:31b, gpt-oss:120b/20b, nemotron-3-*. beam is free and preferred.
   OLLAMA_HOST: z.string().default('https://ollama.com'),
   OLLAMA_MODEL: z.string().default('beam'),
-  /** OpenAI-compatible endpoint (e.g. OpenCode Go). When set, the advisor uses OpenAICompatClient instead of OllamaClient. */
-  OPENAI_COMPAT_HOST: z.string().optional(),
-  OPENAI_COMPAT_API_KEY: z.string().optional(),
-  OPENAI_COMPAT_MODEL: z.string().optional(),
+  /** OpenCode Go API key (oc_sk_...). When set, the advisor uses OpenCodeGoClient instead of OllamaClient. */
+  OPENCODE_API_KEY: z.string().optional(),
+  /** OpenCode Go model. Defaults to 'beam-contributor' (free tier). */
+  OPENCODE_MODEL: z.string().optional(),
   // Used when every cloud key fails (no credits, revoked key, outage). Empty OLLAMA_FALLBACK_MODEL disables the fallback.
   OLLAMA_FALLBACK_HOST: z.string().default('http://127.0.0.1:11434'),
   OLLAMA_FALLBACK_MODEL: z.string().default('qwen2.5:0.5b'),
@@ -293,8 +293,8 @@ export const config = {
   ollama: {
     host: env.OLLAMA_HOST,
     model: env.OLLAMA_MODEL,
-    openaiCompat: env.OPENAI_COMPAT_HOST?.trim()
-      ? { host: env.OPENAI_COMPAT_HOST.trim(), apiKey: env.OPENAI_COMPAT_API_KEY?.trim() || '', model: env.OPENAI_COMPAT_MODEL?.trim() || env.OLLAMA_MODEL }
+    openCodeGo: env.OPENCODE_API_KEY?.trim()
+      ? { apiKey: env.OPENCODE_API_KEY.trim(), model: env.OPENCODE_MODEL?.trim() || 'beam-contributor' }
       : null,
     fallback: env.OLLAMA_FALLBACK_MODEL.trim() ? { host: env.OLLAMA_FALLBACK_HOST, model: env.OLLAMA_FALLBACK_MODEL.trim() } : null,
     models: {

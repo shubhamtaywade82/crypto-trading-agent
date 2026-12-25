@@ -294,7 +294,7 @@ export const config = {
     host: env.OLLAMA_HOST,
     model: env.OLLAMA_MODEL,
     openCodeGo: env.OPENCODE_API_KEY?.trim()
-      ? { apiKey: env.OPENCODE_API_KEY.trim(), model: env.OPENCODE_MODEL?.trim() || 'beam-contributor' }
+      ? { apiKey: env.OPENCODE_API_KEY.trim(), model: env.OPENCODE_MODEL?.trim() || null }
       : null,
     fallback: env.OLLAMA_FALLBACK_MODEL.trim() ? { host: env.OLLAMA_FALLBACK_HOST, model: env.OLLAMA_FALLBACK_MODEL.trim() } : null,
     models: {

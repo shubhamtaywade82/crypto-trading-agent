@@ -96,7 +96,7 @@ export class OllamaAdvisor {
       this.clients = [clientOverride];
     } else if (config.ollama.openCodeGo) {
       const { apiKey, model } = config.ollama.openCodeGo;
-      this.clients = [new OpenCodeGoAdvisorClient({ apiKey, model, timeoutMs: VETO_TIMEOUT_MS })];
+      this.clients = [new OpenCodeGoAdvisorClient({ apiKey, model: model ?? undefined, timeoutMs: VETO_TIMEOUT_MS })];
     } else if (config.ollama.apiKeys.length > 0) {
       this.clients = config.ollama.apiKeys.map((apiKey) => clientFor({ apiKey }));
     } else {

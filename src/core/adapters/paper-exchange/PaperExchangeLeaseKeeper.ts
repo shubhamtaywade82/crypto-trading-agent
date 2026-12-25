@@ -51,6 +51,11 @@ export class PaperExchangeLeaseKeeper implements PaperExchangeLease {
     return this.state;
   }
 
+  /** True when a live lease is held and writes may proceed. */
+  isHeld(): boolean {
+    return this.state === 'held' && this.handle !== null && this.now() < this.deadline;
+  }
+
   get fence(): number | null {
     return this.handle?.fence ?? null;
   }

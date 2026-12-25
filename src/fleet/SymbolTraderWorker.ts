@@ -171,6 +171,9 @@ export class SymbolTraderWorker {
 
   async evaluate(params: EvaluationParams): Promise<void> {
     const { markPrice } = params;
+    // Skip the cycle silently while the lease is still being acquired; the FleetSupervisor
+    // logs lease acquisition separately, so this avoids spamming "no live lease" errors.
+    if (this.config.lease && !this.config.lease.isHeld()) return;
     await this.client.pushMarkPrices({ [this.config.symbol]: markPrice });
     await this.syncAccount();
 

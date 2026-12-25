@@ -38,12 +38,12 @@ export class MarketBriefNarrator {
   private readonly model: string;
 
   constructor(client?: NarratorClient | null, model?: string) {
-    this.model = model ?? llmModel();
+    this.model = model ?? (llmModel() || config.ollama.model);
     if (client !== undefined) {
       this.client = client;
     } else if (config.ollama.openCodeGo) {
       const { apiKey, model: m } = config.ollama.openCodeGo;
-      this.client = new OpenCodeGoAdvisorClient({ apiKey, model: m, timeoutMs: 15_000 });
+      this.client = new OpenCodeGoAdvisorClient({ apiKey, model: m ?? undefined, timeoutMs: 15_000 });
     } else {
       this.client = Boolean(config.ollama.host)
         ? (new OllamaClient({ baseUrl: config.ollama.host, timeoutMs: 15_000 }) as unknown as NarratorClient)

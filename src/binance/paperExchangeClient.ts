@@ -128,6 +128,8 @@ export class LeaseRefusedError extends Error {
 export interface PaperExchangeLease {
   /** The headers a write presents. Throws LeaseRequiredError when no lease is live, including once its local deadline has passed. */
   writeHeaders(): Readonly<Record<string, string>>;
+  /** True when a live lease is held and writes may proceed. */
+  isHeld(): boolean;
   /** The broker refused the lease. No write may follow until a new lease is granted. */
   refused(reason: string): void;
 }

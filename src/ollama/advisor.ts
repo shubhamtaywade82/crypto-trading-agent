@@ -103,7 +103,7 @@ export class OllamaAdvisor {
       this.clients = [clientFor()];
     }
     const fb = clientOverride ? null : config.ollama.fallback;
-    if (fb && !config.ollama.openCodeGo) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
+    if (fb) this.fallback = { ...fb, client: new OllamaClient({ baseUrl: fb.host, timeoutMs: VETO_TIMEOUT_MS, retries: 0 }) };
     this.initialPing = this.ping();
   }
 

@@ -18,8 +18,8 @@ async function main() {
   const client = new OpenCodeGoClient({ apiKey, userAgent: 'crypto-trading-agent/1.0.0' });
   const models = await client.listModels();
 
-  const free = models.data.filter((m: any) => m.go?.monthly_usage === null);
-  const billed = models.data.filter((m: any) => m.go?.monthly_usage !== null);
+  const free = models.data.filter((m: any) => m.go?.monthly_usage === null) as any[];
+  const billed = models.data.filter((m: any) => m.go?.monthly_usage !== null) as any[];
 
   console.log('=== FREE MODELS (training=true, zdr=false — do not send secrets) ===');
   for (const m of free) {

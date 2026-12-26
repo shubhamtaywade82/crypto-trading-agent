@@ -157,7 +157,7 @@ async function main() {
     const highExp = stratResults.find((_, i) => results[i].multiplier === 3.0)?.expectancyR;
     const baseTrades = stratResults.find((_, i) => results[i].multiplier === 1.0)?.trades ?? 0;
     console.log(
-      `  ${strat.padEnd(22)} base E[R] ${(baseExp?.toFixed(2) ?? '—').padEnd(8)}  3x E[R] ${(highExp?.toFixed(2) ?? '—').padEnd(8)}  trades ${baseTrades}  ${highExp !== null && highExp > 0 ? '✅ robust' : baseExp !== null && baseExp > 0 ? '⚠️ fragile' : '❌ losing'}`
+      `  ${strat.padEnd(22)} base E[R] ${(baseExp?.toFixed(2) ?? '—').padEnd(8)}  3x E[R] ${(highExp?.toFixed(2) ?? '—').padEnd(8)}  trades ${baseTrades}  ${highExp != null && highExp > 0 ? '✅ robust' : baseExp != null && baseExp > 0 ? '⚠️ fragile' : '❌ losing'}`
     );
   }
 }

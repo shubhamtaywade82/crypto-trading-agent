@@ -35,6 +35,9 @@ function makeContext(candleList: Candle[], regime?: string): MarketContext {
       trendDirection: regime === 'TREND_UP' ? 'BULLISH' : 'BEARISH',
       trendStrength: 50,
       volatility: 'MEDIUM',
+      volatilityPercentile: 50,
+      adx14: 20,
+      emaSlopePct: 1,
     };
   }
   return {

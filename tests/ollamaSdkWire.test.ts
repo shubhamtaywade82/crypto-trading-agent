@@ -103,9 +103,10 @@ const ollamaReply = (response: string): { status: number; body: unknown } => ({ 
 
 /** Points the shared config at one daemon and key pool for a single test, restoring it afterwards. */
 async function withOllama(host: string, apiKeys: string[], run: () => Promise<void>): Promise<void> {
-  const previous = { host: config.ollama.host, apiKeys: config.ollama.apiKeys, fallback: config.ollama.fallback };
+  const previous = { host: config.ollama.host, apiKeys: config.ollama.apiKeys, fallback: config.ollama.fallback, openCodeGo: config.ollama.openCodeGo };
   // No local fallback: these tests prove the cloud path and must never reach a real daemon on this machine
-  Object.assign(config.ollama, { host, apiKeys, fallback: null });
+  // Clear openCodeGo so the advisor uses OllamaClient (not OpenCodeGoAdvisorClient) against the fake daemon
+  Object.assign(config.ollama, { host, apiKeys, fallback: null, openCodeGo: null });
   try {
     await run();
   } finally {

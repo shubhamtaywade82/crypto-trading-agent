@@ -29,6 +29,7 @@ interface DecisionRecord {
   signalType: string;
   side: string | null;
   confidence: number;
+  evidence: { score: number; factors: string[]; breakdown?: Record<string, number> | null };
   entry: number | null;
   stopLoss: number | null;
   takeProfit: number | null;

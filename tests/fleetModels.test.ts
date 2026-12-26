@@ -47,11 +47,11 @@ test('resolveModelTag: a typo that matches neither registry nor tag shape fails 
 });
 
 test('parseModelRoute: SYMBOL=MODEL pairs with case/USDT-suffix tolerance', () => {
-  const route = parseModelRoute('ETH=gpt-oss:20b,solusdt=gemma4-31b, XRP = nemotron-3-super');
+  const route = parseModelRoute('ETH=gpt-oss:20b,solusdt=gemma4-31b, XRP = nemotron-3.5-super');
   assert.deepEqual(route.bySymbol, {
     ETH: 'gpt-oss:20b',
     SOL: 'gemma4:31b',
-    XRP: 'nemotron-3-super',
+    XRP: 'nemotron-3.5-super',
   });
 });
 
@@ -100,13 +100,13 @@ test('shortModelTag: owner namespace is stripped for display', () => {
   assert.equal(shortModelTag('qwen3.5:2b'), 'qwen3.5:2b');
 });
 
-test('registry covers every suggested workload and lists exactly the Ollama Cloud free tier', () => {
+test('registry covers every suggested workload and lists exactly the supported Ollama Cloud models', () => {
   const roles = new Set(FLEET_MODEL_REGISTRY.map((m) => m.role));
   for (const expected of ['control', 'trading-analysis', 'reasoning', 'structured'] as const) {
     assert.ok(roles.has(expected), `registry should cover the ${expected} workload`);
   }
   assert.deepEqual(
     FLEET_MODEL_REGISTRY.map((m) => m.ollamaTag).sort(),
-    ['beam', 'gemma4:31b', 'gpt-oss:120b', 'gpt-oss:20b', 'nemotron-3-nano:30b', 'nemotron-3-super', 'nemotron-3-ultra'],
+    ['beam', 'gemma4:31b', 'gpt-oss:120b', 'gpt-oss:20b', 'nemotron-3-nano:30b', 'nemotron-3.5-super'],
   );
 });

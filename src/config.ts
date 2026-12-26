@@ -10,7 +10,7 @@ export const EnvSchema = z.object({
   MODE: z.enum(['paper', 'live']).default('paper'),
   BINANCE_API_KEY: z.string().default(''),
   BINANCE_API_SECRET: z.string().default(''),
-  // Ollama Cloud free tier (2026-11): beam, gemma4:31b, gpt-oss:120b/20b, nemotron-3-*. beam is free and preferred.
+  // Ollama Cloud free tier (2026-11): beam, gemma4:31b, gpt-oss:120b/20b, nemotron-3-nano:30b. beam is free and preferred.
   OLLAMA_HOST: z.string().default('https://ollama.com'),
   OLLAMA_MODEL: z.string().default('beam'),
   /** OpenCode Go API key (oc_sk_...). When set, the advisor uses OpenCodeGoClient instead of OllamaClient. */

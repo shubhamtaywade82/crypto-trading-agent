@@ -33,8 +33,7 @@ export const FLEET_MODEL_REGISTRY: readonly FleetModel[] = [
   { id: 'gpt-oss-120b', ollamaTag: 'gpt-oss:120b', label: 'GPT-OSS 120B', strengths: ['reasoning', 'tool use'], role: 'reasoning', notes: 'Largest free model; slowest per request.' },
   { id: 'gpt-oss-20b', ollamaTag: 'gpt-oss:20b', label: 'GPT-OSS 20B', strengths: ['reasoning', 'tool use'], role: 'trading-analysis' },
   { id: 'nemotron-3-nano-30b', ollamaTag: 'nemotron-3-nano:30b', label: 'Nemotron 3 Nano 30B', strengths: ['thinking', 'tools'], role: 'trading-analysis' },
-  { id: 'nemotron-3-super', ollamaTag: 'nemotron-3-super', label: 'Nemotron 3 Super', strengths: ['thinking', 'tools'], role: 'reasoning' },
-  { id: 'nemotron-3-ultra', ollamaTag: 'nemotron-3-ultra', label: 'Nemotron 3 Ultra', strengths: ['thinking', 'tools'], role: 'reasoning' },
+  { id: 'nemotron-3.5-super', ollamaTag: 'nemotron-3.5-super', label: 'Nemotron 3.5 Super', strengths: ['thinking', 'tools'], role: 'reasoning', notes: 'Replaces nemotron-3-super and nemotron-3-ultra, retired from Ollama Cloud on 2027-01-13. Free-tier access not confirmed.' },
 ] as const;
 
 /** The control model: the fleet's default until a ledger promotes a challenger. */

@@ -15,8 +15,7 @@ const CLOUD_MODELS = [
   'gpt-oss:120b',
   'gpt-oss:20b',
   'nemotron-3-nano:30b',
-  'nemotron-3-super',
-  'nemotron-3-ultra',
+  'nemotron-3.5-super',
 ];
 
 const OLLAMA_HOST = 'https://ollama.com';

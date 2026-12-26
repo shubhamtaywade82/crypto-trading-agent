@@ -10,6 +10,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { TOKEN_USAGE_FILE, type TokenUsageRecord } from '../src/ollama/tokenUsage.js';
 
 const CLOUD_PRICES: Record<string, { input: number; output: number }> = {
+  'nemotron-3.5-super': { input: 0.19, output: 0.63 },
+  // Retired from Ollama Cloud on 2027-01-13; kept to price usage recorded before then.
   'nemotron-3-super': { input: 0.015, output: 0.6 },
   'gpt-oss:20b': { input: 0.07, output: 0.3 },
   'beam': { input: 0.125, output: 0.4 },

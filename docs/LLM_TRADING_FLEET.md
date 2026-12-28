@@ -216,8 +216,11 @@ attribute outcomes correctly even when the assignment changes mid-flight.
 | `gpt-oss-120b` | `gpt-oss:120b` | reasoning, tool use | reasoning (slowest) |
 | `gpt-oss-20b` | `gpt-oss:20b` | reasoning, tool use | trading-analysis |
 | `nemotron-3-nano-30b` | `nemotron-3-nano:30b` | thinking, tools | trading-analysis |
-| `nemotron-3-super` | `nemotron-3-super` | thinking, tools | reasoning |
-| `nemotron-3-ultra` | `nemotron-3-ultra` | thinking, tools | reasoning |
+| `nemotron-3.5-super` | `nemotron-3.5-super` | thinking, tools | reasoning |
+
+`nemotron-3.5-super` replaces `nemotron-3-super` and `nemotron-3-ultra`, which Ollama Cloud retires on
+2027-01-13. Its free-tier access is not confirmed, so check your account before routing a symbol to it.
+A `.env` or `--route` that still names a retired tag passes the tag check at boot, then fails or drops to `OLLAMA_FALLBACK_MODEL` when it is called.
 
 ### What the shortlist is NOT
 

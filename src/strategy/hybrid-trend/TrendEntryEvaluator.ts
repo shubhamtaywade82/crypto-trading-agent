@@ -79,14 +79,15 @@ function pickPullbackLevel(state: MarketState, direction: Side): { price: number
 function computeStopPrice(state: MarketState, direction: Side, entryPrice: number, atrMultiple: number): number | null {
   const atr15 = state.timeframes['15m'].atr14;
   if (atr15 === null || !(atr15 > 0)) return null;
-  const swing = direction === 'LONG'
-    ? (state.ltfStructure.protectedLow?.price ?? state.htfStructure.protectedLow?.price)
-    : (state.ltfStructure.protectedHigh?.price ?? state.htfStructure.protectedHigh?.price);
-  if (swing === undefined || !(swing > 0)) return null;
-  const rawStop = direction === 'LONG' ? swing - atrMultiple * atr15 : swing + atrMultiple * atr15;
+  const ltfSwing = direction === 'LONG' ? state.ltfStructure.protectedLow?.price : state.ltfStructure.protectedHigh?.price;
+  const htfSwing = direction === 'LONG' ? state.htfStructure.protectedLow?.price : state.htfStructure.protectedHigh?.price;
+  const onValidSide = (level: number | undefined): level is number =>
+    level !== undefined && level > 0 && (direction === 'LONG' ? level < entryPrice : level > entryPrice);
+  // In a strong trend the 15m swing low can sit above a 1H EMA21 limit; fall back to 1H swing or entry-based ATR stop.
+  const anchor = onValidSide(ltfSwing) ? ltfSwing : onValidSide(htfSwing) ? htfSwing : entryPrice;
+  const rawStop = direction === 'LONG' ? anchor - atrMultiple * atr15 : anchor + atrMultiple * atr15;
   const rounded = roundStopPrice(state.symbol, rawStop, direction === 'LONG' ? 'SELL' : 'BUY');
-  const validSide = direction === 'LONG' ? rounded < entryPrice : rounded > entryPrice;
-  return validSide ? rounded : null;
+  return (direction === 'LONG' ? rounded < entryPrice : rounded > entryPrice) ? rounded : null;
 }
 
 /** Pure multi-timeframe trend pullback entry evaluator returning a tick-rounded LIMIT setup or NO_TRADE. */

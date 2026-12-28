@@ -1,0 +1,31 @@
+{
+  "featureId": "BUG-002",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Replace hardcoded confirmed15m with pure is15mConfirmed helper and implement HybridTrendReplay driving real E1-E5 campaign simulation with warmup windowing and CLI integration",
+      "acceptanceCriteria": [
+        "ACC-001: is15mConfirmed validates closed 15m candle confirmation",
+        "ACC-002: HybridTrendReplay executes resting limits, TTL expiry, additions (E1-E5), 10% milestone/runner, and 5% emergency exit",
+        "ACC-003: Causal pre-window warmup populates 4H EMA200 inside evalStartMs..evalEndMs"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridTrendReplay.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/strategy/hybrid-trend/HybridTrendStrategy.ts",
+        "src/backtesting/HybridTrendReplay.ts",
+        "scripts/hybrid-trend-backtest.ts",
+        "tests/hybridTrendReplay.test.ts"
+      ],
+      "estimatedScope": "l",
+      "risk": "medium"
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [
+    ["TASK-001"]
+  ]
+}

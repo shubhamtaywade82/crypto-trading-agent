@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { ReplayService } from '../src/backtesting/ReplayService.js';
+import { runHybridTrendReplay } from '../src/backtesting/HybridTrendReplay.js';
 import { loadFunding, loadMetrics, type MetricsPoint } from '../src/backtesting/archiveDerivatives.js';
 import { loadValidatedKlines, type KlineSource } from '../src/backtesting/klineLoader.js';
-import { buildRunId, readCodeState, resolveResearchWindow, writeRunManifest } from '../src/backtesting/researchRun.js';
+import { buildRunId, describeSeries, readCodeState, resolveResearchWindow, writeRunManifest, type SeriesRecord } from '../src/backtesting/researchRun.js';
 import type { HybridExperiment, ReplayData } from '../src/backtesting/types.js';
 import type { NativeTimeframe } from '../src/market/MarketDataTypes.js';
-import { orderSymbolsByPriority } from '../src/strategy/hybrid-trend/HybridTrendConfig.js';
+import { orderSymbolsByPriority, parseHybridTrendConfig } from '../src/strategy/hybrid-trend/HybridTrendConfig.js';
 
 const TIMEFRAMES: NativeTimeframe[] = ['15m', '1h', '4h'];
 const PRIORITY_SYMBOLS = ['ETHUSDT', 'SOLUSDT'] as const;
 const DEFAULT_EXPERIMENTS: HybridExperiment[] = ['E1', 'E2', 'E3', 'E4', 'E5'];
+const WARMUP_4H_DAYS = 45; // >= 250 closed 4H bars before the scored window so EMA200 is always populated
 
 function arg(name: string, fallback: string): string {
   const index = process.argv.indexOf(`--${name}`);
@@ -19,86 +20,91 @@ function arg(name: string, fallback: string): string {
     : fallback;
 }
 
-function splitChronological(data: ReplayData): { train: ReplayData; val: ReplayData; holdout: ReplayData } {
-  const train: ReplayData = {};
-  const val: ReplayData = {};
-  const holdout: ReplayData = {};
-  for (const [symbol, frames] of Object.entries(data)) {
-    const c15 = frames['15m'] ?? [];
-    const tEnd = Math.floor(c15.length * 0.6);
-    const vEnd = Math.floor(c15.length * 0.8);
-    const cutTimeT = c15[tEnd]?.openTime ?? 0;
-    const cutTimeV = c15[vEnd]?.openTime ?? 0;
-    train[symbol] = {};
-    val[symbol] = {};
-    holdout[symbol] = {};
-    for (const tf of TIMEFRAMES) {
-      const series = frames[tf] ?? [];
-      train[symbol][tf] = series.filter((c) => c.openTime < cutTimeT);
-      val[symbol][tf] = series.filter((c) => c.openTime >= cutTimeT && c.openTime < cutTimeV);
-      holdout[symbol][tf] = series.filter((c) => c.openTime >= cutTimeV);
-    }
-  }
-  return { train, val, holdout };
-}
-
 function hashJson(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+}
+
+function resolveSplits(data: ReplayData, anchorSymbol: string, evalFromMs: number, evalToMs: number) {
+  const bars = (data[anchorSymbol]?.['15m'] ?? []).filter((c) => c.openTime >= evalFromMs && c.openTime < evalToMs);
+  const tEnd = bars[Math.floor(bars.length * 0.6)]?.openTime ?? evalFromMs;
+  const vEnd = bars[Math.floor(bars.length * 0.8)]?.openTime ?? evalToMs;
+  return {
+    train: { start: evalFromMs, end: tEnd },
+    val: { start: tEnd, end: vEnd },
+    holdout: { start: vEnd, end: evalToMs },
+  };
 }
 
 async function main(): Promise<void> {
   const requestedSymbols = arg('symbols', 'ETHUSDT,SOLUSDT').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
   const symbols = orderSymbolsByPriority(requestedSymbols, PRIORITY_SYMBOLS);
-  const days = Number(arg('days', '90'));
+  const days = Number(arg('days', '180'));
   const equity = Number(arg('equity', '10000'));
   const source = arg('source', 'archive') as KlineSource;
+  const splitName = arg('split', 'holdout') as 'train' | 'val' | 'holdout' | 'full';
+  const ttlBars = Number(arg('ttl', '8'));
+  const allocFraction = Number(arg('alloc', '0.2'));
+  const riskFracArg = arg('initial-risk-fraction', '');
+  const initialRiskFraction = riskFracArg ? Number(riskFracArg) : undefined;
   const experiments = arg('experiments', DEFAULT_EXPERIMENTS.join(',')).split(',').map((e) => e.trim().toUpperCase()) as HybridExperiment[];
 
   const nowMs = Date.now();
-  const window = resolveResearchWindow({ days, endDaysAgo: 0, source, nowMs });
+  const evalWindow = resolveResearchWindow({ days, endDaysAgo: 0, source, nowMs });
+  const loadFromMs = evalWindow.fromMs - WARMUP_4H_DAYS * 86_400_000;
   const data: ReplayData = {};
+  const series: SeriesRecord[] = [];
   const derivatives: Record<string, MetricsPoint[]> = {};
   const fundingSeries: Record<string, Array<{ time: number; rate: number }>> = {};
 
   for (const symbol of symbols) {
     data[symbol] = {};
     for (const tf of TIMEFRAMES) {
-      const loaded = await loadValidatedKlines({ symbol, interval: tf, fromMs: window.fromMs, toMs: window.toMs, source });
+      const loaded = await loadValidatedKlines({ symbol, interval: tf, fromMs: loadFromMs, toMs: evalWindow.toMs, source });
       data[symbol][tf] = loaded.candles;
+      series.push(describeSeries({ symbol, interval: tf, source, window: loaded.window, candles: loaded.candles }));
     }
-    const metrics = await loadMetrics(symbol, window.fromMs, window.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
+    const metrics = await loadMetrics(symbol, loadFromMs, evalWindow.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
     derivatives[symbol] = metrics.points;
-    const funding = await loadFunding(symbol, window.fromMs, window.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
+    const funding = await loadFunding(symbol, loadFromMs, evalWindow.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
     fundingSeries[symbol] = funding.points;
   }
 
-  const splits = splitChronological(data);
+  const splits = resolveSplits(data, symbols[0]!, evalWindow.fromMs, evalWindow.toMs);
+  const target = splitName === 'full' ? { start: evalWindow.fromMs, end: evalWindow.toMs } : splits[splitName];
+  const hybridConfig = parseHybridTrendConfig({ symbols, prioritySymbols: [...PRIORITY_SYMBOLS] });
   const results: Record<string, unknown> = {};
+
   for (const exp of experiments) {
-    const svc = new ReplayService({
-      config: {
-        initialEquity: equity,
-        warmupBars: 220,
-        bracketLiquidation: true,
-        hybridExperiment: exp,
-        funding: { enabled: true, intervalHours: 8, rate: 0.0001, series: fundingSeries },
-        derivatives: exp === 'E5' ? undefined : derivatives,
-        limitOrder: { fillModel: 'resting', ttlBars: 4, postOnly: true, makerFeeBps: 2 },
-      },
+    const out = runHybridTrendReplay(data, {
+      initialEquity: equity,
+      experiment: exp,
+      hybridConfig,
+      costs: { takerFeeBps: 4, spreadBps: 2, slippageBps: 3 },
+      makerFeeBps: 2,
+      limitTtlBars: ttlBars,
+      allocationFraction: allocFraction,
+      ...(initialRiskFraction === undefined ? {} : { initialRiskFraction }),
+      postOnly: true,
+      funding: { enabled: true, intervalHours: 8, rate: 0.0001, series: fundingSeries },
+      derivatives: exp === 'E5' ? undefined : derivatives,
+      historyBars: 300,
+      evalStartMs: target.start,
+      evalEndMs: target.end,
     });
-    const holdoutResult = await svc.run(splits.holdout);
     results[exp] = {
-      trades: holdoutResult.metrics.totalTrades,
-      profitFactor: holdoutResult.metrics.profitFactor,
-      netReturnPct: holdoutResult.metrics.netReturnPct,
-      maxDrawdownPct: holdoutResult.metrics.maxDrawdownPct,
-      liquidations: holdoutResult.metrics.liquidations,
-      fundingPaid: holdoutResult.metrics.fundingPaid,
+      trades: out.metrics.totalTrades,
+      winRatePct: out.metrics.winRatePct,
+      profitFactor: out.metrics.profitFactor,
+      netReturnPct: out.metrics.netReturnPct,
+      maxDrawdownPct: out.metrics.maxDrawdownPct,
+      liquidations: out.metrics.liquidations,
+      ...out.stats,
+      bySymbol: out.metrics.bySymbol,
     };
   }
 
   const { commit, dirty } = readCodeState(process.cwd());
-  const runId = buildRunId('hybrid-trend', `${symbols.join('-')}-${days}d`, nowMs);
+  const runId = buildRunId('hybrid-trend', `${symbols.join('-')}-${days}d-${splitName}`, nowMs);
   const manifestPath = writeRunManifest({
     schemaVersion: 1,
     runId,
@@ -107,16 +113,20 @@ async function main(): Promise<void> {
     codeCommit: commit,
     codeDirty: dirty,
     argv: process.argv.slice(2),
-    window,
-    series: [],
+    window: evalWindow,
+    series,
     summary: {
       symbols: symbols.join(','),
       prioritySymbols: PRIORITY_SYMBOLS.join(','),
-      experimentsHash: hashJson({ symbols, days, equity, experiments }),
-      holdoutResults: JSON.stringify(results),
+      split: splitName,
+      ttlBars,
+      allocFraction,
+      initialRiskFraction: initialRiskFraction ?? 'auto (1.0 E1, 0.5 E2-E5)',
+      experimentsHash: hashJson({ symbols, days, equity, experiments, splitName, ttlBars, allocFraction, initialRiskFraction }),
+      results: JSON.stringify(results),
     },
   }, path.resolve('data/research/runs'));
-  console.log(JSON.stringify({ runId, manifestPath, symbols, results }, null, 2));
+  console.log(JSON.stringify({ runId, manifestPath, symbols, split: splitName, target, results }, null, 2));
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

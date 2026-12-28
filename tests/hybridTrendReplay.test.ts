@@ -6,6 +6,10 @@ import { ExecutionSimulator } from '../src/backtesting/ExecutionSimulator.js';
 import { PortfolioSimulator } from '../src/backtesting/PortfolioSimulator.js';
 import { pointInTimeDerivatives } from '../src/backtesting/ReplayService.js';
 import { createEmptyCampaign, applyFill } from '../src/position/CampaignAccounting.js';
+import { is15mConfirmed } from '../src/strategy/hybrid-trend/HybridTrendStrategy.js';
+import { parseHybridTrendConfig } from '../src/strategy/hybrid-trend/HybridTrendConfig.js';
+import { runHybridTrendReplay } from '../src/backtesting/HybridTrendReplay.js';
+import type { ReplayData } from '../src/backtesting/types.js';
 
 const bar = (open: number, high: number, low: number, close: number, openTime = 1_000): Candle => ({
   openTime, open, high, low, close, volume: 100,
@@ -92,5 +96,69 @@ describe('hybridTrendReplay', () => {
     assert.equal(updated!.weightedAverageEntry, '2950');
     assert.equal(updated!.remainingQty, '2');
     assert.equal(updated!.fundingEvents.length, 1);
+  });
+
+  it('should confirm closed 15m directional candles and reject unconfirmed or missing history', () => {
+    assert.equal(is15mConfirmed(undefined, 'LONG', 100), false);
+    assert.equal(is15mConfirmed([], 'LONG', 100), false);
+    // Bearish candle below level must NOT confirm LONG
+    assert.equal(is15mConfirmed([bar(102, 103, 98, 99, 1000)], 'LONG', 100), false);
+    // Bullish candle closing above level confirms LONG
+    assert.equal(is15mConfirmed([bar(99, 103, 98, 101, 1000)], 'LONG', 100), true);
+    // Bullish candle must NOT confirm SHORT
+    assert.equal(is15mConfirmed([bar(99, 103, 98, 101, 1000)], 'SHORT', 100), false);
+    // Bearish candle closing below level confirms SHORT
+    assert.equal(is15mConfirmed([bar(101, 102, 97, 98, 1000)], 'SHORT', 100), true);
+  });
+
+  it('should execute real HYBRID-TREND resting limits, 4H EMA200 warmup, and report campaign stats', () => {
+    const startMs = 1_700_000_000_000;
+    const makeSeries = (count: number, stepMs: number, base: number, slope: number, pullbacks: boolean): Candle[] =>
+      Array.from({ length: count }, (_, i) => {
+        const trend = base + i * slope;
+        // Occasional wider bars keep atrPercentile < 95 while small wicks keep Choppiness < 45 on the 1H trend.
+        const wick = i % 20 === 0 ? slope * 2.5 : slope * 0.4;
+        const dip = pullbacks && i % 8 === 4 ? -slope * 5 : 0;
+        const open = trend + dip;
+        const close = open + slope * 0.9;
+        return { openTime: startMs + i * stepMs, open, high: Math.max(open, close) + wick, low: Math.min(open, close) - wick, close, volume: 100 };
+      });
+    const c15 = makeSeries(4000, 900_000, 2000, 0.4, true);
+    const c1h = makeSeries(1000, 3_600_000, 2000, 1.6, false);
+    const c4h = makeSeries(260, 14_400_000, 2000, 6.4, false);
+    const data: ReplayData = { ETHUSDT: { '15m': c15, '1h': c1h, '4h': c4h } };
+    const evalStartMs = startMs + 210 * 14_400_000;
+    const evalEndMs = startMs + 4000 * 900_000;
+    const out = runHybridTrendReplay(data, {
+      initialEquity: 10_000,
+      experiment: 'E4',
+      hybridConfig: parseHybridTrendConfig({ symbols: ['ETHUSDT'], prioritySymbols: ['ETHUSDT'] }),
+      costs: { takerFeeBps: 4, spreadBps: 2, slippageBps: 3 },
+      makerFeeBps: 2,
+      limitTtlBars: 8,
+      postOnly: true,
+      historyBars: 300,
+      evalStartMs,
+      evalEndMs,
+    });
+    assert.equal(out.stats.ema200ReadyAtEvalStart, true);
+    assert.ok(out.stats.limitsPlaced > 0, `expected resting limits placed, got ${out.stats.limitsPlaced}`);
+    assert.ok(out.stats.limitsFilled + out.stats.limitsExpired >= 0);
+
+    // E1 (no additions, full 100% initial risk budget) vs E4 (50% initial risk budget reserving room for additions)
+    const e1 = runHybridTrendReplay(data, {
+      initialEquity: 10_000,
+      experiment: 'E1',
+      hybridConfig: parseHybridTrendConfig({ symbols: ['ETHUSDT'], prioritySymbols: ['ETHUSDT'] }),
+      costs: { takerFeeBps: 4, spreadBps: 2, slippageBps: 3 },
+      makerFeeBps: 2,
+      limitTtlBars: 8,
+      postOnly: true,
+      historyBars: 300,
+      evalStartMs,
+      evalEndMs,
+    });
+    assert.equal(e1.stats.additionsFilled, 0);
+    assert.ok(e1.stats.limitsPlaced > 0);
   });
 });

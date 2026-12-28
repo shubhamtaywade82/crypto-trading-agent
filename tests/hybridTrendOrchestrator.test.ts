@@ -60,8 +60,10 @@ describe('HybridTrendStrategy & config integration', () => {
       config: parseHybridTrendConfig({ symbols: ['BTCUSDT', 'AVAXUSDT', 'SOLUSDT', 'ETHUSDT'], prioritySymbols: ['ETHUSDT', 'SOLUSDT'] }),
       onDecision: (res) => logged.push(res),
     });
+    const bull15m = [{ openTime: 9_000, open: 2975, high: 2990, low: 2972, close: 2985, volume: 100 }];
     const ctx: MarketContext = {
-      candles: {}, funding: {}, marks: { BTCUSDT: 60000, AVAXUSDT: 30, SOLUSDT: 150, ETHUSDT: 2985 },
+      candles: { BTCUSDT: bull15m, AVAXUSDT: bull15m, SOLUSDT: bull15m, ETHUSDT: bull15m },
+      funding: {}, marks: { BTCUSDT: 60000, AVAXUSDT: 30, SOLUSDT: 150, ETHUSDT: 2985 },
       spot: {}, equity: 10_000,
       marketState: {
         BTCUSDT: makeState('BTCUSDT', 85),
@@ -82,8 +84,10 @@ describe('HybridTrendStrategy & config integration', () => {
       mode: 'paper',
       config: parseHybridTrendConfig({ symbols: ['BTCUSDT', 'ETHUSDT'], prioritySymbols: ['ETHUSDT', 'SOLUSDT'] }),
     });
+    const bull15m = [{ openTime: 9_000, open: 2975, high: 2990, low: 2972, close: 2985, volume: 100 }];
     const ctx: MarketContext = {
-      candles: {}, funding: {}, marks: { BTCUSDT: 60000, ETHUSDT: 2985 },
+      candles: { BTCUSDT: bull15m, ETHUSDT: bull15m },
+      funding: {}, marks: { BTCUSDT: 60000, ETHUSDT: 2985 },
       spot: {}, equity: 10_000,
       marketState: { BTCUSDT: makeState('BTCUSDT', 60), ETHUSDT: makeState('ETHUSDT', 85) },
     };

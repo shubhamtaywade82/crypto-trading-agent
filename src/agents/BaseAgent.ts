@@ -47,7 +47,19 @@ export abstract class BaseAgent extends EventEmitter {
 
   async run(ctx: MarketContext): Promise<Signal[]> {
     if (this.status !== 'RUNNING') return [];
-    return this.analyze(ctx);
+    const prepared = await this.prepare(ctx);
+    const signals = await this.analyze(prepared);
+    return this.postProcess(signals, prepared);
+  }
+
+  /** Overridable pre-processing hook. Default: pass through unchanged. */
+  protected async prepare(ctx: MarketContext): Promise<MarketContext> {
+    return ctx;
+  }
+
+  /** Overridable post-processing hook. Default: pass through unchanged. */
+  protected postProcess(signals: Signal[], ctx: MarketContext): Signal[] {
+    return signals;
   }
 
   protected abstract analyze(ctx: MarketContext): Promise<Signal[]>;

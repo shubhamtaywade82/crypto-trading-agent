@@ -14,6 +14,8 @@ import { TrendEnsembleAgent } from '../agents/TrendEnsembleAgent.js';
 import { EmaCrossSwingAgent } from '../agents/EmaCrossSwingAgent.js';
 import { SqueezeBreakoutAgent } from '../agents/SqueezeBreakoutAgent.js';
 import { DonchianBreakoutAgent } from '../agents/DonchianBreakoutAgent.js';
+import { HybridTrendStrategy } from '../strategy/hybrid-trend/HybridTrendStrategy.js';
+import { parseHybridTrendConfig } from '../strategy/hybrid-trend/HybridTrendConfig.js';
 import { RiskAgent } from '../agents/RiskAgent.js';
 import { ExecutorAgent } from '../agents/ExecutorAgent.js';
 import { OllamaAdvisor } from '../ollama/advisor.js';
@@ -230,6 +232,18 @@ export class Orchestrator extends EventEmitter {
       ...(config.structureTrend.enabled ? [this.structureTrend] : []),
       this.meanRevert, this.crowding,
       ...(config.structLiq.enabled ? [this.structLiq] : []),
+      ...(config.hybridTrend.mode !== 'off' ? [new HybridTrendStrategy(this.binance, {
+        mode: config.hybridTrend.mode,
+        config: parseHybridTrendConfig({
+          symbols: config.hybridTrend.symbols,
+          prioritySymbols: config.hybridTrend.prioritySymbols,
+          additionPolicy: config.hybridTrend.additionPolicy,
+          maxLeverage: config.hybridTrend.maxLeverage,
+          maxTradeRiskPct: config.hybridTrend.maxTradeRiskPct,
+          maxPortfolioRiskPct: config.hybridTrend.maxPortfolioRiskPct,
+        }),
+        onDecision: (res) => this.log('HYBRID-TREND', JSON.stringify(res), 'info'),
+      })] : []),
     ];
     this.risk = deps.risk ?? new RiskAgent(this.binance, { killSwitch: this.killSwitch, hwm: this.hwm.forMode(config.mode), rrProfile: loadRrProfile(config.rrProfilePath), requireApproval: this.requireApproval, approvedStrategies: this.approved, contextOnlySymbols: config.contextOnlySymbols });
     this.hooks = buildOps({ log: (line) => this.log('SYSTEM', line, 'info'), seedTrades: this.binance.getTrades() });

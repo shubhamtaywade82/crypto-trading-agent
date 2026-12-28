@@ -20,12 +20,18 @@
 ## Stage Checklist
 - [x] **Stage 0** — Discovery, Reuse Decisions, branch `feat/hybrid-trend`, baseline `kit verify` (`run-1798437783789` PASSED)
 - [x] **Stage 1 (`FEATURE-006`)** — `AgentId` `'HYBRID-TREND'`, domain types, Zod multi-symbol config, pure `Decimal.js` `CampaignAccounting`. Committed & pushed on PR #86 (`0b872df1`).
-- [x] **Stage 2 (`FEATURE-007`)** — Indicators (`choppinessIndex`, `atrRatio`, standard `superTrend`, `ema9`/`ema21`/`ema50SlopePct`) + additive `0–100` `HybridRegimeTracker` (`1h`/`4h` closed bars, strict `0` missing derivatives, legacy `regime` untouched). `kit verify` PASSED (96.3s). *Note: check `git status` — commit if not yet committed.*
-- [ ] **Stage 3 (`FEATURE-008`)** — `TrendEntryEvaluator`, `AdditionEvaluator`, `CampaignManager` state machine + `data/hybrid-campaigns.json` persistence, `PositionManager.isStale()` campaign hook.
-- [ ] **Stage 4 (`FEATURE-009`)** — `CampaignRiskEvaluator` (5x isolated, `1%` campaign / `1.5%` portfolio risk, live brackets, `15%/10%/5%` Mark Price tiers) + `RiskAgent` integration.
-- [ ] **Stage 5 (`FEATURE-010`)** — `ProfitMilestoneHandler` (`10%` net PnL on fixed `C`, one-time irreversible trigger → cancel pending adds → `80%` reduce-only → `20%` ATR/structure runner) + `PositionDriver` delegation.
-- [ ] **Stage 6 (`FEATURE-011`)** — Backtesting integration (`archiveDerivatives` point-in-time, resting limit fill/expiry model, `isolatedLiquidationPrice` tiers in `ExecutionSimulator`, campaign-aware `PortfolioSimulator`) + `scripts/hybrid-trend-backtest.ts` E1–E5 across chronological 60/20/20 splits & stress tests.
-- [ ] **Stage 7 (`FEATURE-012`)** — `HybridTrendStrategy` `BaseAgent` wrapper, `config.ts` (`HYBRID_TREND=off` default, live refused without separate approval), `CandidateFlow.ts` & minimal `Orchestrator.ts` wiring.
+- [x] **Stage 2 (`FEATURE-007`)** — Indicators (`choppinessIndex`, `atrRatio`, standard `superTrend`, `ema9`/`ema21`/`ema50SlopePct`) + additive `0–100` `HybridRegimeTracker` (`1h`/`4h` closed bars, strict `0` missing derivatives, legacy `regime` untouched). Committed & pushed on PR #86 (`bb6d334c`).
+- [x] **Stage 3 (`FEATURE-008`)** — `TrendEntryEvaluator`, `AdditionEvaluator`, `CampaignManager` state machine + `data/hybrid-campaigns.json` persistence, `PositionManager.isStale()` campaign hook. `kit verify` PASSED (86.8s). *Note: check `git status` — commit if not yet committed.*
+- [x] **Stage 4 (`FEATURE-009`)** — `CampaignRiskEvaluator` (5x isolated, `1%` campaign / `1.5%` portfolio risk, live brackets, `15%/10%/5%` Mark Price tiers) + `RiskAgent.gateCampaignAction`. `kit verify` PASSED (67.5s).
+- [x] **Stage 5 (`FEATURE-010`)** — `ProfitMilestoneHandler` (`10%` net PnL on fixed `C`, one-time irreversible trigger → cancel pending adds → `80%` reduce-only → `20%` ATR/structure runner) + `PositionDriver.manageCampaign` delegation. `kit verify` PASSED (68.0s).
+- [x] **Stage 6 (`FEATURE-011`)** — Backtesting integration (`pointInTimeDerivatives`, resting limit fill/expiry model, bracket `isolatedLiquidationPrice` in `ExecutionSimulator`, campaign-preserving `PortfolioSimulator`) + `scripts/hybrid-trend-backtest.ts` E1–E5 across chronological 60/20/20 splits. `kit verify` PASSED (67.8s).
+- [x] **Stage 7 (`FEATURE-012`)** — `HybridTrendStrategy` `BaseAgent` wrapper, `config.ts` (`HYBRID_TREND=off` default, live refused without separate approval), `CandidateFlow.ts` & minimal `Orchestrator.ts` wiring. `kit verify` PASSED (67.3s).
+
+## Next Operational Steps (Post-Implementation)
+1. Commit & push Stages 3–7 (`FEATURE-008`–`FEATURE-012`) to PR #86.
+2. Run historical E1–E5 backtest validation on Binance Vision archive:
+   `npx tsx scripts/hybrid-trend-backtest.ts --symbols ETHUSDT,SOLUSDT,BTCUSDT,AVAXUSDT --source archive --days 90 --experiments E1,E2,E3,E4,E5`
+3. Forward-test with `HYBRID_TREND=shadow`, then `HYBRID_TREND=paper` (or dedicated `paper_exchange` account). Keep `MODE=live` disabled until out-of-sample evidence satisfies acceptance benchmarks.
 
 ## Optional Separate Bug Noted
 - `src/binance/paperEngine.ts` (`flushSync`): omits `fundingSlot` on shutdown (track as separate `BUG-NNN`).

@@ -13,7 +13,8 @@ import { RiskOps } from '../runtime/opsHooks.js';
 import { riskLimitsFromConfig, type RiskLimits } from '../risk/riskConfig.js';
 import { MarketStateBuilder } from '../market/MarketStateBuilder.js';
 import type { MarketRegime } from '../market/types.js';
-import type { NativeTimeframe } from '../market/MarketDataTypes.js';
+import type { DerivativesSnapshot, NativeTimeframe } from '../market/MarketDataTypes.js';
+import type { MetricsPoint } from './archiveDerivatives.js';
 import { config } from '../config.js';
 import { buildDecisionRecord, decisionEvidence, runCandidateFlow } from '../decision/CandidateFlow.js';
 import { tunedStructureLiquidityOptions } from '../decision/StructureLiquidityStrategy.js';
@@ -385,7 +386,8 @@ export class ReplayService {
       marks[symbol] = mark;
       const rate = this.fundingRateAt(cfg, symbol, closeTime);
       funding[symbol] = rate;
-      return { symbol, candles: closed15m, candlesByTimeframe, mark, fundingRate: rate, derivatives: null };
+      const derivatives = pointInTimeDerivatives(cfg.derivatives?.[symbol], closeTime);
+      return { symbol, candles: closed15m, candlesByTimeframe, mark, fundingRate: rate, derivatives };
     });
     const marketState = builder.buildAll(inputs);
     const account = portfolio.account();
@@ -413,6 +415,38 @@ export class ReplayService {
     }
     return rate;
   }
+}
+
+/** Strictly causal point-in-time derivatives snapshot (`point.time <= closeTime`); null when absent. */
+export function pointInTimeDerivatives(
+  series: readonly MetricsPoint[] | undefined,
+  closeTime: number,
+): DerivativesSnapshot | null {
+  if (!series || series.length === 0) return null;
+  let latestIdx = -1;
+  for (let i = 0; i < series.length; i++) {
+    if (series[i]!.time <= closeTime) latestIdx = i;
+    else break;
+  }
+  if (latestIdx < 0) return null;
+  const cur = series[latestIdx]!;
+  const prev = latestIdx > 0 ? series[latestIdx - 1]! : null;
+  const oiDelta = prev && prev.openInterest > 0
+    ? ((cur.openInterest - prev.openInterest) / prev.openInterest) * 100
+    : null;
+  return {
+    asOf: cur.time,
+    openInterest: cur.openInterest,
+    openInterestChangePct: oiDelta,
+    globalLongShortRatio: cur.globalAccountRatio,
+    topTraderAccountLongShortRatio: cur.topTraderAccountRatio,
+    topTraderPositionLongShortRatio: cur.topTraderPositionRatio,
+    takerBuySellRatio: cur.takerBuySellRatio,
+    takerVolumeImbalance: null,
+    orderBookImbalance: null,
+    spreadBps: null,
+    basisPct: null,
+  };
 }
 
 function syntheticDerivatives(spreadBps: number) {

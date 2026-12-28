@@ -1,0 +1,33 @@
+{
+  "featureId": "FEATURE-011",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Extend backtest types, ExecutionSimulator (bracket liquidation + resting limits), PortfolioSimulator (campaign state), and ReplayService (point-in-time derivatives + E1-E5)",
+      "acceptanceCriteria": [
+        "ACC-001: Strict no-lookahead on bars and derivatives",
+        "ACC-002: Resting limit fills, expiry, gap-through stop, conservative ordering",
+        "ACC-003: E1-E5 deterministic campaign simulation with 1.5% portfolio cap"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridTrendReplay.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/backtesting/types.ts",
+        "src/backtesting/ExecutionSimulator.ts",
+        "src/backtesting/PortfolioSimulator.ts",
+        "src/backtesting/ReplayService.ts",
+        "scripts/hybrid-trend-backtest.ts",
+        "tests/hybridTrendReplay.test.ts"
+      ],
+      "estimatedScope": "l",
+      "risk": "medium"
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [
+    ["TASK-001"]
+  ]
+}

@@ -36,6 +36,8 @@ export interface PositionDriverDeps {
   cfg: PmConfig;
   lotOf(symbol: string): LotRules;
   log(agent: string, message: string, level: 'info' | 'warn' | 'error'): void;
+  /** Optional delegation hook for campaign-managed positions (e.g. HYBRID-TREND); non-campaign positions run standard PM. */
+  manageCampaign?(pos: Position, now: number): Promise<boolean>;
   now?(): number;
 }
 
@@ -74,6 +76,7 @@ export class PositionDriver {
   }
 
   private async step(pos: Position, key: string, now: number): Promise<void> {
+    if (this.deps.manageCampaign && await this.deps.manageCampaign(pos, now)) return;
     const { store, cfg } = this.deps;
     let state = store.get(key);
     if (state && isStale(state, pos)) {

@@ -1,0 +1,30 @@
+{
+  "featureId": "FEATURE-010",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Implement ProfitMilestoneHandler and add minimal campaign delegation hook to PositionDriver",
+      "acceptanceCriteria": [
+        "ACC-001: Milestone triggers once only, net of fees and funding",
+        "ACC-002: Partial close rounding and partial-fill reconciliation preserve exact qty",
+        "ACC-003: Runner forbids adds, ratchets closed-1h ATR trail monotonically, exits on reversal"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/profitMilestone.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/strategy/hybrid-trend/ProfitMilestoneHandler.ts",
+        "src/position/PositionDriver.ts",
+        "tests/profitMilestone.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "medium"
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [
+    ["TASK-001"]
+  ]
+}

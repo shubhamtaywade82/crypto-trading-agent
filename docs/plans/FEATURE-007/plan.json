@@ -1,0 +1,58 @@
+{
+  "featureId": "FEATURE-007",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Add pure choppinessIndex, atrRatio, and standard superTrend indicators to src/binance/indicators.ts",
+      "acceptanceCriteria": [
+        "ACC-001: Indicators match deterministic reference values and return null on insufficient or flat history"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridIndicators.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/binance/indicators.ts",
+        "tests/hybridIndicators.test.ts"
+      ],
+      "estimatedScope": "s",
+      "risk": "low"
+    },
+    {
+      "id": "TASK-002",
+      "description": "Extend TimeframeState/MarketState, populate new fields in RegimeEngine, add scoreHybridRegime and HybridRegimeTracker in RegimeScoring, and wire hybridRegime in MarketStateBuilder",
+      "acceptanceCriteria": [
+        "ACC-002: buildTimeframeState populates all 6 new optional fields",
+        "ACC-003: scoreHybridRegime enforces exact piecewise scores, strict 0 missing derivatives, and HIGH_VOLATILITY veto",
+        "ACC-004: HybridRegimeTracker enforces 2-bar 1h confirmation, hysteresis, and idempotency",
+        "ACC-005: MarketStateBuilder attaches hybridRegime while preserving legacy regime"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridRegimeScoring.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": ["TASK-001"],
+      "likelyFiles": [
+        "src/market/types.ts",
+        "src/market/RegimeEngine.ts",
+        "src/market/RegimeScoring.ts",
+        "src/market/MarketStateBuilder.ts",
+        "tests/hybridRegimeScoring.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "low"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TASK-001",
+      "to": "TASK-002",
+      "reason": "RegimeEngine and HybridRegimeTracker consume choppinessIndex, atrRatio, and superTrend"
+    }
+  ],
+  "verticalSlices": [
+    ["TASK-001"],
+    ["TASK-002"]
+  ]
+}

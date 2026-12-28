@@ -19,8 +19,8 @@
 
 ## Stage Checklist
 - [x] **Stage 0** — Discovery, Reuse Decisions, branch `feat/hybrid-trend`, baseline `kit verify` (`run-1798437783789` PASSED)
-- [x] **Stage 1 (`FEATURE-006`)** — `AgentId` `'HYBRID-TREND'`, domain types, Zod multi-symbol config, pure `Decimal.js` `CampaignAccounting`. `kit verify` & journal verified (`12 events`, hash `49cdd6079754…`). *Note: check `git status` — commit if not yet committed.*
-- [ ] **Stage 2 (`FEATURE-007`)** — Indicators (`choppinessIndex`, `atrRatio`, standard `superTrend`, `ema9`/`ema21`/`ema50SlopePct`) + additive `0–100` `HybridRegimeTracker` (`1h`/`4h` closed bars, strict `0` missing derivatives, legacy `regime` untouched).
+- [x] **Stage 1 (`FEATURE-006`)** — `AgentId` `'HYBRID-TREND'`, domain types, Zod multi-symbol config, pure `Decimal.js` `CampaignAccounting`. Committed & pushed on PR #86 (`0b872df1`).
+- [x] **Stage 2 (`FEATURE-007`)** — Indicators (`choppinessIndex`, `atrRatio`, standard `superTrend`, `ema9`/`ema21`/`ema50SlopePct`) + additive `0–100` `HybridRegimeTracker` (`1h`/`4h` closed bars, strict `0` missing derivatives, legacy `regime` untouched). `kit verify` PASSED (96.3s). *Note: check `git status` — commit if not yet committed.*
 - [ ] **Stage 3 (`FEATURE-008`)** — `TrendEntryEvaluator`, `AdditionEvaluator`, `CampaignManager` state machine + `data/hybrid-campaigns.json` persistence, `PositionManager.isStale()` campaign hook.
 - [ ] **Stage 4 (`FEATURE-009`)** — `CampaignRiskEvaluator` (5x isolated, `1%` campaign / `1.5%` portfolio risk, live brackets, `15%/10%/5%` Mark Price tiers) + `RiskAgent` integration.
 - [ ] **Stage 5 (`FEATURE-010`)** — `ProfitMilestoneHandler` (`10%` net PnL on fixed `C`, one-time irreversible trigger → cancel pending adds → `80%` reduce-only → `20%` ATR/structure runner) + `PositionDriver` delegation.

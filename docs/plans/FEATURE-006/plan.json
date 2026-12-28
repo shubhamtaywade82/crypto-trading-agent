@@ -1,0 +1,58 @@
+{
+  "featureId": "FEATURE-006",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Add HYBRID-TREND to AgentId, define minimal hybrid-trend domain types, and implement Zod-validated multi-symbol config with ETHUSDT/SOLUSDT priority ordering",
+      "acceptanceCriteria": [
+        "ACC-001: HybridTrendConfig accepts multi-symbol universes, orders ETHUSDT/SOLUSDT first, and rejects invalid leverage/margin/thresholds/split"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridTrendConfig.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/types.ts",
+        "src/strategy/hybrid-trend/types.ts",
+        "src/strategy/hybrid-trend/HybridTrendConfig.ts",
+        "tests/hybridTrendConfig.test.ts"
+      ],
+      "estimatedScope": "s",
+      "risk": "low"
+    },
+    {
+      "id": "TASK-002",
+      "description": "Implement pure Decimal.js campaign accounting (weighted average entry, idempotent fills/funding, net PnL, dynamic 10% milestone target price, partial-close rounding, restart reconstruction)",
+      "acceptanceCriteria": [
+        "ACC-002: Exact Decimal weighted average entry and duplicate-fill idempotency",
+        "ACC-003: Idempotent funding and accurate LONG/SHORT net PnL",
+        "ACC-004: Dynamic milestone target price matches target net return within 1e-8",
+        "ACC-005: Partial-close quantity enforces lot step, minQty, minNotional, and remainder checks",
+        "ACC-006: Deterministic replay reconstruction matches live state across duplicate events"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/campaignAccounting.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": ["TASK-001"],
+      "likelyFiles": [
+        "src/position/CampaignAccounting.ts",
+        "tests/campaignAccounting.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "low"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TASK-001",
+      "to": "TASK-002",
+      "reason": "CampaignAccounting uses domain types from src/strategy/hybrid-trend/types.ts"
+    }
+  ],
+  "verticalSlices": [
+    ["TASK-001"],
+    ["TASK-002"]
+  ]
+}

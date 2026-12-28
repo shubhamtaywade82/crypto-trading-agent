@@ -37,6 +37,8 @@ export interface HybridReplayConfig {
   stopAtrMultiple?: number;
   /** Fraction of maxTradeRiskPct spent on the initial entry (defaults to 1.0 for E1, 0.5 when maxAdditions > 0). */
   initialRiskFraction?: number;
+  /** Optional progress logger called periodically during eval steps. */
+  onProgress?: (line: string) => void;
 }
 
 export interface HybridReplayStats {
@@ -208,6 +210,8 @@ export function runHybridTrendReplay(data: ReplayData, cfg: HybridReplayConfig):
   const postOnly = cfg.postOnly ?? hCfg.postOnly;
   const allocFrac = cfg.allocationFraction ?? 0.2;
   const initialRiskFrac = cfg.initialRiskFraction ?? (spec.maxAdditions > 0 ? 0.5 : 1.0);
+  const progressEvery = Math.max(1, Math.floor(feed.stepCount / 10));
+  const startedAt = Date.now();
   let realized = 0;
   let investedSteps = 0;
   let checkedWarmup = false;
@@ -390,6 +394,12 @@ export function runHybridTrendReplay(data: ReplayData, cfg: HybridReplayConfig):
     }
 
     if (inEval) curve.push({ t: closeTime, equity: equityOf(cfg.initialEquity, realized, active, lastMarks) });
+    if (cfg.onProgress && step > 0 && step % progressEvery === 0) {
+      const pct = Math.min(100, Math.round((step / feed.stepCount) * 100));
+      const eq = equityOf(cfg.initialEquity, realized, active, lastMarks);
+      const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+      cfg.onProgress(`[${cfg.experiment}] ${pct}% | step ${step}/${feed.stepCount} | trades=${trades.length} | open=${active.size} | filled=${stats.limitsFilled}/${stats.limitsPlaced} | adds=${stats.additionsFilled} | eq=$${eq.toFixed(0)} | ${sec}s`);
+    }
   }
 
   const endTime = feed.stepCount > 0 ? feed.stepTime(feed.stepCount - 1) : 0;

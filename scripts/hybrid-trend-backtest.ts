@@ -48,9 +48,15 @@ async function main(): Promise<void> {
   const initialRiskFraction = riskFracArg ? Number(riskFracArg) : undefined;
   const experiments = arg('experiments', DEFAULT_EXPERIMENTS.join(',')).split(',').map((e) => e.trim().toUpperCase()) as HybridExperiment[];
 
+  const log = (msg: string): void => {
+    const ts = new Date().toISOString().slice(11, 19);
+    process.stderr.write(`[${ts}] ${msg}\n`);
+  };
+
   const nowMs = Date.now();
   const evalWindow = resolveResearchWindow({ days, endDaysAgo: 0, source, nowMs });
   const loadFromMs = evalWindow.fromMs - WARMUP_4H_DAYS * 86_400_000;
+  log(`hybrid-trend-backtest starting | symbols=${symbols.join(',')} | days=${days} (+${WARMUP_4H_DAYS}d warmup) | split=${splitName} | ttl=${ttlBars} | experiments=${experiments.join(',')} | source=${source}`);
   const data: ReplayData = {};
   const series: SeriesRecord[] = [];
   const derivatives: Record<string, MetricsPoint[]> = {};
@@ -58,23 +64,31 @@ async function main(): Promise<void> {
 
   for (const symbol of symbols) {
     data[symbol] = {};
+    const tSym = Date.now();
     for (const tf of TIMEFRAMES) {
+      log(`[load] ${symbol} ${tf}...`);
       const loaded = await loadValidatedKlines({ symbol, interval: tf, fromMs: loadFromMs, toMs: evalWindow.toMs, source });
       data[symbol][tf] = loaded.candles;
       series.push(describeSeries({ symbol, interval: tf, source, window: loaded.window, candles: loaded.candles }));
     }
+    log(`[load] ${symbol} derivatives metrics (5m)...`);
     const metrics = await loadMetrics(symbol, loadFromMs, evalWindow.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
     derivatives[symbol] = metrics.points;
+    log(`[load] ${symbol} funding rates...`);
     const funding = await loadFunding(symbol, loadFromMs, evalWindow.toMs).catch(() => ({ points: [], missing: ['unavailable'] }));
     fundingSeries[symbol] = funding.points;
+    log(`[load] ${symbol} ready in ${((Date.now() - tSym) / 1000).toFixed(1)}s | 15m=${data[symbol]['15m']?.length ?? 0} 1h=${data[symbol]['1h']?.length ?? 0} 4h=${data[symbol]['4h']?.length ?? 0} metrics=${metrics.points.length} funding=${funding.points.length}`);
   }
 
   const splits = resolveSplits(data, symbols[0]!, evalWindow.fromMs, evalWindow.toMs);
   const target = splitName === 'full' ? { start: evalWindow.fromMs, end: evalWindow.toMs } : splits[splitName];
   const hybridConfig = parseHybridTrendConfig({ symbols, prioritySymbols: [...PRIORITY_SYMBOLS] });
   const results: Record<string, unknown> = {};
+  log(`[eval] window=${new Date(target.start).toISOString().slice(0, 10)} -> ${new Date(target.end).toISOString().slice(0, 10)} | running ${experiments.length} experiment(s)`);
 
   for (const exp of experiments) {
+    const tExp = Date.now();
+    log(`[${exp}] started...`);
     const out = runHybridTrendReplay(data, {
       initialEquity: equity,
       experiment: exp,
@@ -90,7 +104,9 @@ async function main(): Promise<void> {
       historyBars: 300,
       evalStartMs: target.start,
       evalEndMs: target.end,
+      onProgress: log,
     });
+    log(`[${exp}] done in ${((Date.now() - tExp) / 1000).toFixed(1)}s | trades=${out.metrics.totalTrades} win=${out.metrics.winRatePct}% PF=${out.metrics.profitFactor ?? 'n/a'} ret=${out.metrics.netReturnPct}% DD=${out.metrics.maxDrawdownPct}% adds=${out.stats.additionsFilled} fill=${out.stats.fillRatePct}%`);
     results[exp] = {
       trades: out.metrics.totalTrades,
       winRatePct: out.metrics.winRatePct,

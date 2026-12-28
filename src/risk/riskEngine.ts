@@ -1,6 +1,7 @@
 import type { PerformanceSnapshot } from './performanceEngine.js';
 import type { SizingResult } from './positionSizer.js';
-import { circuitRiskMultiplier, clusterOf, deriveCircuitState, type CircuitState, type RiskLimits } from './riskConfig.js';
+import { clusterOf, type RiskLimits } from './riskConfig.js';
+import { deriveCircuitStateState, type CircuitState as CircuitStateObj } from './circuitStates.js';
 
 export interface PortfolioView {
   equity: number;
@@ -29,7 +30,7 @@ export interface RiskCheck {
 
 export interface RiskDecision {
   approved: boolean;
-  circuit: CircuitState;
+  circuit: string;
   checks: RiskCheck[];
   reasons: string[];
 }
@@ -40,9 +41,9 @@ const EXPOSURE_PERCENT_DECIMALS = 3;
 
 const check = (name: string, passed: boolean, detail: string): RiskCheck => ({ name, passed, detail });
 
-function sizingChecks(input: RiskInput, circuit: CircuitState): RiskCheck[] {
+function sizingChecks(input: RiskInput, circuit: CircuitStateObj): RiskCheck[] {
   const { sizing, portfolio, limits } = input;
-  const riskBudget = (portfolio.equity * limits.maxRiskPerTradePercent) / 100 * circuitRiskMultiplier(circuit);
+  const riskBudget = (portfolio.equity * limits.maxRiskPerTradePercent) / 100 * circuit.riskMultiplier();
   return [
     check('sizing', sizing.ok, sizing.ok
       ? `qty ${sizing.quantity} risk ${sizing.riskAmount.toFixed(2)}`
@@ -123,7 +124,7 @@ function minRewardRiskCheck(input: RiskInput): RiskCheck {
   return check('min_rr', rr >= min, `rr ${rr.toFixed(2)} (min ${min})`);
 }
 
-function runChecks(input: RiskInput, circuit: CircuitState): RiskCheck[] {
+function runChecks(input: RiskInput, circuit: CircuitStateObj): RiskCheck[] {
   const checks = [...sizingChecks(input, circuit), ...portfolioChecks(input), portfolioLimitsCheck(input)];
   const portfolioRisk = portfolioRiskCheck(input);
   if (portfolioRisk) checks.push(portfolioRisk);
@@ -131,7 +132,7 @@ function runChecks(input: RiskInput, circuit: CircuitState): RiskCheck[] {
   return checks;
 }
 
-function haltedDecision(circuit: CircuitState): RiskDecision {
+function haltedDecision(circuit: string): RiskDecision {
   const halted = check('circuit_breaker', false, `circuit state ${circuit}`);
   return { approved: false, circuit, checks: [halted], reasons: [`${halted.name}: ${halted.detail}`] };
 }
@@ -139,13 +140,13 @@ function haltedDecision(circuit: CircuitState): RiskDecision {
 /** The final authority: a trade is approved only when the circuit allows entries and every check passes. */
 export function evaluateRisk(input: RiskInput): RiskDecision {
   const { dailyLossPercent, drawdownPercent, lossStreak } = input.portfolio.performance;
-  const circuit = deriveCircuitState(dailyLossPercent, drawdownPercent, lossStreak, input.limits);
-  if (circuit === 'HALTED' || circuit === 'EMERGENCY') return haltedDecision(circuit);
+  const circuit = deriveCircuitStateState(dailyLossPercent, drawdownPercent, lossStreak, input.limits);
+  if (!circuit.canTrade()) return haltedDecision(circuit.name);
 
   const checks = runChecks(input, circuit);
   const failed = checks.filter((c) => !c.passed);
   if (failed.length > 0) {
-    return { approved: false, circuit, checks, reasons: failed.map((c) => `${c.name}: ${c.detail}`) };
+    return { approved: false, circuit: circuit.name, checks, reasons: failed.map((c) => `${c.name}: ${c.detail}`) };
   }
-  return { approved: true, circuit, checks, reasons: [`all ${checks.length} checks passed`, `circuit ${circuit}`] };
+  return { approved: true, circuit: circuit.name, checks, reasons: [`all ${checks.length} checks passed`, `circuit ${circuit.name}`] };
 }

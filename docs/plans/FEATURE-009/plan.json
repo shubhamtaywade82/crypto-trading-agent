@@ -1,0 +1,30 @@
+{
+  "featureId": "FEATURE-009",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Implement CampaignRiskEvaluator and integrate RiskAgent.gateCampaignAction with 1.5% portfolio risk cap and Mark Price liquidation tiers",
+      "acceptanceCriteria": [
+        "ACC-001: Enforces 5x isolated, missing tiers/stale mark, 1% campaign / 1.5% portfolio risk, allocatedCapital bound",
+        "ACC-002: Liquidation distance tiers block adds <= 15% and trigger emergency exit <= 5%",
+        "ACC-003: RiskAgent.gateCampaignAction preserves outer safety gates"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/campaignRiskEvaluator.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/risk/CampaignRiskEvaluator.ts",
+        "src/agents/RiskAgent.ts",
+        "tests/campaignRiskEvaluator.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "medium"
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [
+    ["TASK-001"]
+  ]
+}

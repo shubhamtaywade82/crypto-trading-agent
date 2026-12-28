@@ -13,6 +13,7 @@ import { evaluateRisk, openRiskOf, type PortfolioView } from '../risk/riskEngine
 import { isolatedLiquidationPrice, safestLeverage } from '../risk/liquidation.js';
 import { combinedSizeMultiplier, type SizeScaling } from '../risk/sizeMultipliers.js';
 import { averageCorrelationWithPositions } from '../risk/correlation.js';
+import { evaluateCampaignRisk, type CampaignRiskInput, type CampaignRiskVerdict } from '../risk/CampaignRiskEvaluator.js';
 import type { PeakEquitySource } from '../risk/equityHwm.js';
 import { costAdjustedRr, minRrFor, type RrProfile } from '../risk/rrProfile.js';
 
@@ -111,6 +112,26 @@ export class RiskAgent extends BaseAgent {
       }
     }
     return this.gateSafety(signal, ctx, opts);
+  }
+
+  /**
+   * Risk authority for HYBRID-TREND campaign entries and additions.
+   * Preserves kill-switch, market safety, drawdown HWM, and live approval checks, while enforcing
+   * the 1.5% combined portfolio planned-risk cap instead of the 0.7 binary correlation veto.
+   */
+  gateCampaignAction(input: CampaignRiskInput, ctx: MarketContext): CampaignRiskVerdict {
+    const outerReasons: string[] = [];
+    if (this.options.requireApproval && !this.options.approvedStrategies?.has('HYBRID-TREND')) {
+      outerReasons.push('STRATEGY_NOT_APPROVED');
+    }
+    const halt = this.options.killSwitch?.state();
+    if (halt?.halted) outerReasons.push(`KILL_SWITCH:${halt.reason}`);
+    const verdict = ctx.safety?.[input.campaign.symbol];
+    if (verdict && verdict.level !== 'NORMAL') outerReasons.push(`SAFETY_${verdict.level}`);
+    if (this.isDrawdownBreached(ctx)) outerReasons.push('DRAWDOWN_KILL_SWITCH');
+    const evaluated = evaluateCampaignRisk({ ...input, equity: ctx.equity, tiers: input.tiers ?? ctx.maintenance?.[input.campaign.symbol] });
+    if (outerReasons.length === 0) return evaluated;
+    return { ...evaluated, approved: false, reasons: [...outerReasons, ...evaluated.reasons] };
   }
 
   /** Priority-0 market safety (stale feed, bad mark, exchange status, shock) blocks new entries only. */

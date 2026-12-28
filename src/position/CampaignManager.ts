@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { dec } from '../risk/primitives.js';
 import { countAdditions } from '../strategy/hybrid-trend/AdditionEvaluator.js';
 import { applyFill, applyFunding } from './CampaignAccounting.js';
+import { loadCampaigns, flushCampaigns } from './CampaignStore.js';
+import { canTransition, validateTransition } from './CampaignStateMachine.js';
 import type {
   AdditionMode,
   CampaignFill,
@@ -11,42 +12,13 @@ import type {
   CampaignStatus,
 } from '../strategy/hybrid-trend/types.js';
 
-interface CampaignFile {
-  version: 1;
-  campaigns: Record<string, CampaignRecord>;
-}
-
-const ALLOWED_TRANSITIONS: Record<CampaignStatus, readonly CampaignStatus[]> = {
-  SCANNING: ['REGIME_VALIDATED', 'CANCELLED'],
-  REGIME_VALIDATED: ['ENTRY_PENDING', 'SCANNING', 'CANCELLED'],
-  ENTRY_PENDING: ['OPEN_INITIAL', 'CANCELLED'],
-  OPEN_INITIAL: ['ADDITION_PENDING', 'PROFIT_MILESTONE', 'EXIT_PENDING'],
-  ADDITION_PENDING: ['OPEN_INITIAL', 'EXIT_PENDING'],
-  PROFIT_MILESTONE: ['PARTIAL_EXIT_PENDING', 'EXIT_PENDING'],
-  PARTIAL_EXIT_PENDING: ['RUNNER_ACTIVE', 'EXIT_PENDING'],
-  RUNNER_ACTIVE: ['EXIT_PENDING'],
-  EXIT_PENDING: ['CLOSED'],
-  CLOSED: [],
-  CANCELLED: [],
-};
-
-function loadCampaigns(filePath: string): Record<string, CampaignRecord> {
-  try {
-    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as Partial<CampaignFile>;
-    if (parsed.version === 1 && parsed.campaigns && typeof parsed.campaigns === 'object') {
-      return parsed.campaigns;
-    }
-  } catch {
-    // Missing or unreadable store starts empty; live reconciliation rebuilds active state.
-  }
-  return {};
-}
-
 /** Deterministic campaign lifecycle manager with atomic JSON persistence. */
 export class CampaignManager {
   private readonly campaigns: Record<string, CampaignRecord>;
+  private readonly filePath: string;
 
-  constructor(private readonly filePath = path.resolve('data/hybrid-campaigns.json')) {
+  constructor(filePath = path.resolve('data/hybrid-campaigns.json')) {
+    this.filePath = filePath;
     this.campaigns = loadCampaigns(filePath);
   }
 
@@ -65,15 +37,13 @@ export class CampaignManager {
 
   save(campaign: CampaignRecord): CampaignRecord {
     this.campaigns[campaign.campaignId] = campaign;
-    this.flush();
+    flushCampaigns(this.filePath, this.campaigns);
     return campaign;
   }
 
   transition(campaignId: string, next: CampaignStatus, now = Date.now()): CampaignRecord {
     const current = this.require(campaignId);
-    if (!ALLOWED_TRANSITIONS[current.status].includes(next)) {
-      throw new Error(`Invalid campaign transition ${current.status} -> ${next} for ${campaignId}`);
-    }
+    validateTransition(campaignId, current.status, next);
     if (next === 'CLOSED' && dec(current.remainingQty).gt(0)) {
       throw new Error(`Cannot close campaign ${campaignId} while remainingQty is ${current.remainingQty}`);
     }
@@ -96,11 +66,11 @@ export class CampaignManager {
     if (countAdditions(current) >= maxAdditions) {
       throw new Error(`Max additions (${maxAdditions}) reached for ${campaignId}`);
     }
+    if (current.additionPolicy === 'AVERAGING_ONLY' && mode !== 'AVERAGING') throw new Error('Policy restricts to AVERAGING');
+    if (current.additionPolicy === 'PYRAMIDING_ONLY' && mode !== 'PYRAMIDING') throw new Error('Policy restricts to PYRAMIDING');
     if (current.lockedAdditionMode !== null && current.lockedAdditionMode !== mode) {
       throw new Error(`Addition mode locked to ${current.lockedAdditionMode}; cannot switch to ${mode}`);
     }
-    if (current.additionPolicy === 'AVERAGING_ONLY' && mode !== 'AVERAGING') throw new Error('Policy restricts to AVERAGING');
-    if (current.additionPolicy === 'PYRAMIDING_ONLY' && mode !== 'PYRAMIDING') throw new Error('Policy restricts to PYRAMIDING');
     return this.save({ ...current, status: 'ADDITION_PENDING', lockedAdditionMode: mode, updatedAt: now });
   }
 
@@ -121,17 +91,6 @@ export class CampaignManager {
       throw new Error(`Cannot mark profit milestone in state ${current.status} for ${campaignId}`);
     }
     return this.save({ ...current, status: 'PROFIT_MILESTONE', profitMilestoneReached: true, updatedAt: now });
-  }
-
-  flush(): void {
-    try {
-      mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const tmp = `${this.filePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ version: 1, campaigns: this.campaigns } satisfies CampaignFile, null, 2), 'utf-8');
-      renameSync(tmp, this.filePath);
-    } catch {
-      // Disk failure must not crash trading; live reconciliation rebuilds state on restart.
-    }
   }
 
   private statusAfterFill(campaign: CampaignRecord, kind: CampaignFill['kind']): CampaignStatus {

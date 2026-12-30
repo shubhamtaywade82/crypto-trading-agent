@@ -939,7 +939,11 @@ export class Orchestrator extends EventEmitter {
         )
       : undefined;
     const publicData = this.publicFeeds?.snapshot(Date.now());
-    return { ...market, spot: this.livePrices, equity: account.equity, positions, marketState, safety, maintenance: this.binance.maintenanceTiers(), performance, microstructure, publicData };
+    return {
+      ...market, spot: this.livePrices, equity: account.equity,
+      ...(account.availableBalance !== undefined ? { availableMargin: account.availableBalance } : {}),
+      positions, marketState, safety, maintenance: this.binance.maintenanceTiers(), performance, microstructure, publicData,
+    };
   }
 
   /**

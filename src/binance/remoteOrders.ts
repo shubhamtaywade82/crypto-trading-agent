@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentId, ExitReason, Side } from '../types.js';
 import {
+  OrderRejectedError,
   VenueUnavailableError,
   type ExchangeApi,
   type PaperExchangePosition,
@@ -53,14 +54,28 @@ export function newClientOrderId(symbol: string, owner: AgentId, kind: string, n
   return `${symbol}-${owner}-${kind.replaceAll(' ', '_')}-${nowMs}-${randomUUID().slice(0, 8)}`;
 }
 
-/** Submits an order; a lost response is resolved by looking the order up before deciding it failed. */
+/** Submits an order; a lost response is resolved by looking the order up, and a leaked open IOC entry is cancelled. */
 export async function sendOrder(api: ExchangeApi, params: SubmitOrderParams): Promise<SubmitOrderResult> {
   try {
     return await api.submitOrder(params);
   } catch (err) {
     if (!(err instanceof VenueUnavailableError)) throw err;
     const found = await api.findOrder(params.clientOrderId);
-    if (found) return found;
+    if (!found) throw err;
+    if (found.status === 'open' && params.limitPrice !== undefined && api.cancelOrder) {
+      return cancelLeakedEntry(api, found, params.clientOrderId);
+    }
+    return found;
+  }
+}
+
+async function cancelLeakedEntry(api: ExchangeApi, open: SubmitOrderResult, clientOrderId: string): Promise<SubmitOrderResult> {
+  try {
+    return await api.cancelOrder!(open.orderId, clientOrderId);
+  } catch (err) {
+    if (err instanceof OrderRejectedError && err.status === 409) {
+      return (await api.findOrder(clientOrderId)) ?? open;
+    }
     throw err;
   }
 }

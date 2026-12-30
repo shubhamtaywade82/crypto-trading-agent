@@ -1,6 +1,6 @@
 import type { AgentId, ExitReason, Position, TradeRecord } from '../types.js';
 import {
-  VenueUnavailableError, type ExchangeApi, type PaperExchangeAccountSnapshot,
+  OrderRejectedError, VenueUnavailableError, type ExchangeApi, type PaperExchangeAccountSnapshot,
   type PaperExchangePosition, type SubmitOrderResult,
 } from './paperExchangeClient.js';
 import { entryMeta, entrySide, errorText, OrderInFlightError, OrderNotFilledError, OwnershipError, RemoteExits, scaledMeta, submitEntry, type OpenParams } from './remoteOrders.js';
@@ -103,14 +103,45 @@ export class RemoteBroker {
 
   hasData(): boolean { return this.account !== null; }
 
-  getAccount(): { equity: number; marginUsed: number; initialEquity: number; fxRate?: number } {
+  getAccount(): {
+    equity: number;
+    marginUsed: number;
+    initialEquity: number;
+    availableBalance?: number;
+    positionLocked?: number;
+    orderLocked?: number;
+    fxRate?: number;
+  } {
     if (this.account === null) throw new Error('RemoteBroker has no account data yet: call init() first');
     return {
       equity: walletEquity(this.account, this.positions, this.marks),
       marginUsed: this.account.lockedMargin,
       initialEquity: this.account.margin,
+      availableBalance: this.account.availableBalance,
+      ...(this.account.positionLocked !== undefined ? { positionLocked: this.account.positionLocked } : {}),
+      ...(this.account.orderLocked !== undefined ? { orderLocked: this.account.orderLocked } : {}),
       fxRate: this.account.fxRate,
     };
+  }
+
+  /** Cancels resting open orders on the broker (optionally for one symbol); returns how many symbols were cleared. */
+  async cancelAllResting(symbol?: string): Promise<number> {
+    if (!this.deps.api.listOpenOrders || !this.deps.api.cancelOrder) return 0;
+    const open = await this.deps.api.listOpenOrders();
+    const targets = symbol ? open.filter((o) => o.symbol === symbol) : open;
+    if (targets.length === 0) return 0;
+    const symbols = new Set<string>();
+    for (const order of targets) {
+      try {
+        await this.deps.api.cancelOrder(order.orderId, order.clientOrderId);
+        symbols.add(order.symbol);
+      } catch (err) {
+        // 409 means the order already reached a terminal state before this cancel landed.
+        if (!(err instanceof OrderRejectedError && err.status === 409)) throw err;
+      }
+    }
+    await this.afterOrder();
+    return symbols.size;
   }
 
   getPositions(): Position[] {

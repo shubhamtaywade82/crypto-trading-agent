@@ -314,3 +314,10 @@ test('without a state ATR the gate falls back to the candle ATR exactly as befor
   const agent = agentWith();
   assert.equal(agent.gate(signal({ stopLoss: 98 }), ctx()).approved, true);
 });
+
+test('uses broker-reported availableMargin so order-locked margin blocks entries', () => {
+  const agent = agentWith();
+  const decision = agent.gate(signal({ stopLoss: 98 }), ctx({ equity: 100_000, availableMargin: 10, positions: [] }));
+  assert.equal(decision.approved, false);
+  assert.match(decision.reason, /margin/i);
+});

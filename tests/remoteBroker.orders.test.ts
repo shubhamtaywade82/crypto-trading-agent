@@ -318,3 +318,45 @@ test('should apply a funding event once, reflect it in equity, and not throw whe
   await broker.pushFunding('BTCUSDT', 0.0001, 65_000, 2_000);
   assert.match(broker.status().lastError ?? '', /down/);
 });
+
+test('should expose availableBalance, positionLocked and orderLocked from getAccount', async () => {
+  const { fake, broker } = await setup({ margin: 10_000 });
+  fake.seedOpenOrder({ symbol: 'SOLUSDT', side: 'sell', lockedMargin: 9_394.85, clientOrderId: 'stale-1' });
+  await broker.sync();
+
+  const acct = broker.getAccount();
+  near(acct.availableBalance ?? -1, 10_000 - 9_394.85);
+  near(acct.positionLocked ?? -1, 0);
+  near(acct.orderLocked ?? -1, 9_394.85);
+});
+
+test('should cancel a leaked open IOC entry order found after a lost submit/cancel reply', async () => {
+  const { fake, broker } = await setup({ margin: 10_000 });
+  const original = fake.submitOrder.bind(fake);
+  fake.submitOrder = async (params) => {
+    fake.seedOpenOrder({ symbol: params.symbol, side: params.side, lockedMargin: 1_000, clientOrderId: params.clientOrderId });
+    fake.submitOrder = original;
+    throw new VenueUnavailableError('DELETE timed out after POST returned open');
+  };
+
+  await assert.rejects(broker.open(BTC_LONG), (err: Error) => err.name === 'LimitNotReachedError');
+  assert.deepEqual(await fake.listOpenOrders(), []);
+  near(broker.getAccount().orderLocked ?? -1, 0);
+});
+
+test('should cancel resting open orders via cancelAllResting and refresh wallet state', async () => {
+  const { fake, broker } = await setup({ margin: 10_000 });
+  fake.seedOpenOrder({ symbol: 'SOLUSDT', side: 'sell', lockedMargin: 1_500, clientOrderId: 'o1' });
+  fake.seedOpenOrder({ symbol: 'ETHUSDT', side: 'buy', lockedMargin: 500, clientOrderId: 'o2' });
+  await broker.sync();
+
+  const clearedSymbols = await broker.cancelAllResting('SOLUSDT');
+  assert.equal(clearedSymbols, 1);
+  assert.equal((await fake.listOpenOrders()).length, 1);
+  near(broker.getAccount().orderLocked ?? -1, 500);
+
+  const clearedAll = await broker.cancelAllResting();
+  assert.equal(clearedAll, 1);
+  assert.equal((await fake.listOpenOrders()).length, 0);
+  near(broker.getAccount().availableBalance ?? -1, 10_000);
+});

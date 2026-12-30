@@ -438,6 +438,16 @@ test('positions: renders liquidation price alongside distance', () => {
   assert.ok(text.includes('19.50%'), 'expected liq distance in output');
 });
 
+test('should display broker availableBalance and order-locked breakdown when resting orders lock margin', () => {
+  const text = render(baseProps({
+    equity: 9_653.04, initialEquity: 10_000, marginUsed: 9_394.85,
+    availableBalance: 258.19, positionLocked: 0, orderLocked: 9_394.85, positions: [],
+  }));
+  assert.ok(text.includes('$258.19'), 'expected broker Free balance');
+  assert.ok(text.includes('pos $0.00 │ ord $9,394.85'), 'expected pos/ord margin breakdown');
+  assert.ok(text.includes('$9,394.85 locked in orders'), 'expected empty positions panel to mention order-locked margin');
+});
+
 
 
 

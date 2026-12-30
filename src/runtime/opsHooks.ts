@@ -108,7 +108,7 @@ export function announceStartup({ killSwitch, hooks, warn, mode = config.mode }:
 
 interface PortfolioSource {
   getPositions(fresh?: boolean): Promise<Position[]>;
-  getAccount(): Promise<{ equity: number }>;
+  getAccount(): Promise<{ equity: number; availableBalance?: number }>;
 }
 
 /** After a fill, later signals of the same cycle must be gated against the positions and equity it left behind; a no-op with the engine off. */
@@ -116,8 +116,8 @@ export async function refreshPortfolio(ctx: MarketContext, source: PortfolioSour
   if (!ctx.performance) return ctx;
   // Cached read: the broker refreshes its own cache when an order fills, so no extra venue round trip in remote mode
   const positions = await source.getPositions(false);
-  const { equity } = await source.getAccount();
-  return { ...ctx, positions, equity };
+  const { equity, availableBalance } = await source.getAccount();
+  return { ...ctx, positions, equity, ...(availableBalance !== undefined ? { availableMargin: availableBalance } : {}) };
 }
 
 export interface OpsConfig { audit: boolean; alerts: boolean; eventsPath: string; notificationsPath: string; hideNoTradeSetups?: boolean; tradePlansPath?: string }

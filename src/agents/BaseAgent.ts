@@ -17,6 +17,8 @@ export interface MarketContext {
   marks: Record<string, number>;
   spot: Record<string, number>;
   equity: number;
+  /** Broker-reported free margin (excludes collateral locked in resting orders). Falls back to equity minus open position margin when absent. */
+  availableMargin?: number;
   positions?: Position[];
   marketState?: Record<string, MarketState>;
   marketDataV2?: Record<string, MarketDataSnapshot>;

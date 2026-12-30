@@ -302,3 +302,19 @@ test('should adopt an entry the venue only acknowledged with its owner and stop 
   const [position] = await service.getPositions();
   assert.deepEqual([position.strategy, position.serverSl], ['MOMENTUM-γ', '64000']);
 });
+
+test('should delegate cancelAll, cancelAllResting and cancelEntryOrders to the broker', async () => {
+  const { fake, service } = await setup();
+  fake.seedOpenOrder({ symbol: 'SOLUSDT', side: 'sell', lockedMargin: 2_000, clientOrderId: 'c1' });
+  fake.seedOpenOrder({ symbol: 'ETHUSDT', side: 'buy', lockedMargin: 1_000, clientOrderId: 'c2' });
+  await service.getPositions();
+
+  assert.equal(await service.cancelAll('SOLUSDT'), true);
+  assert.equal((await fake.listOpenOrders()).length, 1);
+  assert.equal(await service.cancelEntryOrders(), 1);
+  assert.equal((await fake.listOpenOrders()).length, 0);
+
+  fake.seedOpenOrder({ symbol: 'SOLUSDT', side: 'sell', lockedMargin: 500, clientOrderId: 'c3' });
+  assert.equal(await service.cancelAllResting(), 1);
+  assert.equal((await fake.listOpenOrders()).length, 0);
+});

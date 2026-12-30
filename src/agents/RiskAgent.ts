@@ -60,8 +60,9 @@ function rewardRisk(signal: Signal): number | undefined {
   return Math.abs(signal.takeProfit - signal.entry!) / Math.abs(signal.entry! - signal.stopLoss!);
 }
 
-// Isolated margin per position is notional / leverage; positions absent from ctx are treated as using none
+// Prefer broker-reported free margin (includes order-locked collateral); fall back to isolated position margin otherwise
 function availableMargin(ctx: MarketContext): number {
+  if (ctx.availableMargin !== undefined && Number.isFinite(ctx.availableMargin)) return Math.max(0, ctx.availableMargin);
   const inUse = (ctx.positions ?? []).reduce((sum, p) => sum + (p.qty * p.mark) / Math.max(1, p.leverage), 0);
   return Math.max(0, ctx.equity - inUse);
 }

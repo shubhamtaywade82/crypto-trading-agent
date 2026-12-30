@@ -14,11 +14,22 @@ export interface PaperExchangeAccountSnapshot {
   margin: number;
   availableBalance: number;
   lockedMargin: number;
+  positionLocked?: number;
+  orderLocked?: number;
   equity: number;
   unrealizedPnl: number;
   realizedPnl: number;
   positionsCount: number;
   fxRate?: number;
+}
+
+export interface OpenOrderSnapshot {
+  orderId: number | string;
+  symbol: string;
+  side: string;
+  status: string;
+  lockedMargin?: number;
+  clientOrderId?: string;
 }
 
 export interface PaperExchangePosition {
@@ -80,6 +91,8 @@ export interface ExchangeApi {
   getPositions(): Promise<PaperExchangePosition[]>;
   submitOrder(params: SubmitOrderParams): Promise<SubmitOrderResult>;
   findOrder(clientOrderId: string): Promise<SubmitOrderResult | null>;
+  listOpenOrders?(): Promise<OpenOrderSnapshot[]>;
+  cancelOrder?(orderId: number | string, clientOrderId?: string): Promise<SubmitOrderResult>;
   /** Newest first; with `sinceMs`, paging stops once events older than it are reached. */
   getRiskEvents(sinceMs?: number): Promise<ExchangeRiskEvent[]>;
   pushMarkPrices(prices: Record<string, number>): Promise<void>;
@@ -172,13 +185,24 @@ function finiteField(row: Raw, field: string, subject: string): number {
   return value;
 }
 
+function optionalFinite(source: unknown): number | undefined {
+  if (source === null || source === undefined || (typeof source === 'string' && source.trim() === '')) return undefined;
+  const value = Number(source);
+  return Number.isFinite(value) ? value : undefined;
+}
+
 function toAccount(raw: Raw): PaperExchangeAccountSnapshot {
+  const wallet = raw.wallet && typeof raw.wallet === 'object' ? raw.wallet as Raw : undefined;
+  const positionLocked = optionalFinite(wallet?.position_locked);
+  const orderLocked = optionalFinite(wallet?.order_locked);
   return {
     accountId: String(raw.account_id),
     currency: String(raw.currency),
     margin: finiteField(raw, 'margin', 'account'),
     availableBalance: finiteField(raw, 'available_balance', 'account'),
     lockedMargin: finiteField(raw, 'locked_margin', 'account'),
+    ...(positionLocked !== undefined ? { positionLocked } : {}),
+    ...(orderLocked !== undefined ? { orderLocked } : {}),
     equity: finiteField(raw, 'equity', 'account'),
     unrealizedPnl: finiteField(raw, 'unrealized_pnl', 'account'),
     realizedPnl: finiteField(raw, 'realized_pnl', 'account'),
@@ -304,6 +328,39 @@ export class PaperExchangeClient implements ExchangeApi {
       return match !== undefined;
     });
     return match ? toOrderResult(match) : null;
+  }
+
+  async listOpenOrders(): Promise<OpenOrderSnapshot[]> {
+    const open: OpenOrderSnapshot[] = [];
+    await this.walkPages('/api/orders', MAX_ORDER_PAGES, (rows) => {
+      for (const row of rows) {
+        if (String(row.status) !== 'open') continue;
+        const lockedMargin = optionalFinite(row.locked_margin);
+        const clientOrderId = typeof row.client_order_id === 'string' && row.client_order_id !== '' ? row.client_order_id : undefined;
+        open.push({
+          orderId: Number(row.id),
+          symbol: String(row.symbol),
+          side: String(row.side),
+          status: 'open',
+          ...(lockedMargin !== undefined ? { lockedMargin } : {}),
+          ...(clientOrderId ? { clientOrderId } : {}),
+        });
+      }
+      return false;
+    });
+    return open;
+  }
+
+  async cancelOrder(orderId: number | string, clientOrderId?: string): Promise<SubmitOrderResult> {
+    try {
+      return toOrderResult(await this.request<Raw>('DELETE', `/api/orders/${orderId}`));
+    } catch (err) {
+      // 409 means the order reached a terminal state before the cancel ran; resolve it when a client id is known.
+      if (err instanceof OrderRejectedError && err.status === 409 && clientOrderId) {
+        return (await this.findOrder(clientOrderId)) ?? { orderId, status: 'cancelled', clientOrderId };
+      }
+      throw err;
+    }
   }
 
   async getRiskEvents(sinceMs?: number): Promise<ExchangeRiskEvent[]> {

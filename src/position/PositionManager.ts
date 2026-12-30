@@ -118,8 +118,9 @@ export function initState(pos: Position, now: number, cfg: PmConfig = DEFAULT_PM
 }
 
 /** True when the venue position no longer matches the state (scale-in, flip, manual change) and the state must be rebuilt. */
-export function isStale(state: PmState, pos: Position): boolean {
+export function isStale(state: PmState, pos: Position, campaignReconciled = false): boolean {
   if (pos.side !== state.side) return true;
+  if (campaignReconciled) return false;
   if (Math.abs(pos.entry - state.entry) / state.entry > 1e-4) return true;
   const expected = state.initialQty - state.reducedQty;
   return pos.qty > expected * (1 + 1e-6);

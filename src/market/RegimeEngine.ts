@@ -1,4 +1,4 @@
-import { adx, atrPercentile, ema, emaSlopePct, rsi, lastVwap, bollinger, wilderAtr } from '../binance/indicators.js';
+import { adx, atrPercentile, atrRatio, choppinessIndex, ema, emaSlopePct, rsi, lastVwap, bollinger, superTrend, wilderAtr } from '../binance/indicators.js';
 import type { Candle } from '../types.js';
 import type { MarketRegime, RegimeSnapshot, TimeframeState, TrendDirection, VolatilityRegime } from './types.js';
 
@@ -28,7 +28,9 @@ export function buildTimeframeState(
   candles: Candle[],
 ): TimeframeState {
   const closes = candles.map((c) => c.close);
+  const ema9Series = ema(closes, 9);
   const ema20Series = ema(closes, 20);
+  const ema21Series = ema(closes, 21);
   const ema50Series = ema(closes, 50);
   const ema200Series = candles.length >= 200 ? ema(closes, 200) : [];
 
@@ -42,13 +44,19 @@ export function buildTimeframeState(
     timeframe,
     candleCount: candles.length,
     lastClose: closes.at(-1) ?? 0,
+    ema9: seriesValue(ema9Series),
     ema20: seriesValue(ema20Series),
+    ema21: seriesValue(ema21Series),
     ema50: seriesValue(ema50Series),
     ema200: seriesValue(ema200Series),
     emaSlopePct: emaSlopePct(closes, 20, 5),
+    ema50SlopePct: emaSlopePct(closes, 50, 5),
     adx14: lastFinite(adxSeries),
     atr14,
     atrPercentile: atr14 === null ? null : atrPercentile(atrSeries, atr14),
+    atrRatio: atrRatio(atrSeries, 100),
+    choppiness14: choppinessIndex(candles, 14),
+    superTrend: superTrend(candles, 10, 3),
     rsi14: lastFinite(rsiSeries),
     vwap: lastVwap(candles, Math.min(96, Math.max(2, candles.length))),
     bollingerMiddle: seriesValue(bb.middle),

@@ -251,7 +251,15 @@ export class BinanceService {
   }
 
   /** Live PnL is measured from the first balance this session saw: the exchange keeps no baseline. */
-  async getAccount(): Promise<{ equity: number; marginUsed: number; initialEquity: number; fxRate?: number }> {
+  async getAccount(): Promise<{
+    equity: number;
+    marginUsed: number;
+    initialEquity: number;
+    availableBalance?: number;
+    positionLocked?: number;
+    orderLocked?: number;
+    fxRate?: number;
+  }> {
     const broker = this.usableBroker();
     if (broker) return broker.getAccount();
     if (config.mode === 'paper') return this.paper.getAccount();
@@ -478,16 +486,20 @@ export class BinanceService {
     };
   }
 
-  /** Cancels resting Binance orders on one symbol; false when this venue has none to cancel (paper, alert-only, broker market orders). */
+  /** Cancels resting orders on one symbol; false when this venue has none to cancel (paper, alert-only). */
   async cancelAll(symbol: string): Promise<boolean> {
-    if (config.alertOnly || config.mode === 'paper' || this.broker) return false;
+    if (config.alertOnly) return false;
+    if (this.broker) return (await this.broker.cancelAllResting(symbol)) > 0;
+    if (config.mode === 'paper') return false;
     await this.futures.cancelAllOpenOrders({ symbol });
     return true;
   }
 
   /** Operator cancel-all: every symbol with a resting order on the account, protection included. Returns how many symbols were cleared. */
   async cancelAllResting(): Promise<number> {
-    if (config.alertOnly || config.mode === 'paper' || this.broker) return 0;
+    if (config.alertOnly) return 0;
+    if (this.broker) return this.broker.cancelAllResting();
+    if (config.mode === 'paper') return 0;
     const symbols = [...new Set((await this.futures.getAllOpenOrders()).map((o) => o.symbol))];
     for (const symbol of symbols) await this.futures.cancelAllOpenOrders({ symbol });
     return symbols.length;
@@ -495,7 +507,9 @@ export class BinanceService {
 
   /** Cancels the bot's own resting entries and leaves protection alone: the kill-switch halts new risk, not the stops on it. */
   async cancelEntryOrders(): Promise<number> {
-    if (config.alertOnly || config.mode !== 'live' || this.broker) return 0;
+    if (config.alertOnly) return 0;
+    if (this.broker) return this.broker.cancelAllResting();
+    if (config.mode !== 'live') return 0;
     const entries = (await this.futures.getAllOpenOrders()).map(toOpenOrderView).filter(isEntryOrder);
     let cancelled = 0;
     for (const order of entries) {

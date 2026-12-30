@@ -168,3 +168,26 @@ test('accountFields derives live equity, margin, exposure, liq distance and draw
   assert.ok(Math.abs(fields.maxDd - ((78.85 - 125.87) / 125.87) * 100) < 0.01);
   assert.equal(fields.fxRate, 90);
 });
+
+test('accountFields forwards broker availableBalance, positionLocked and orderLocked when present', () => {
+  const acct = { equity: 9653.04, marginUsed: 9394.85, initialEquity: 10000, availableBalance: 258.19, positionLocked: 0, orderLocked: 9394.85 };
+  const fields = accountFields(acct, []);
+  assert.equal(fields.availableBalance, 258.19);
+  assert.equal(fields.positionLocked, 0);
+  assert.equal(fields.orderLocked, 9394.85);
+});
+
+test('fleetRuntimes orders DONCHIAN-SURGE-ο, EMA-SWING-ν and SQUEEZE-EXP-ξ explicitly and sorts unknown ids last', () => {
+  const running = [
+    { id: 'HYBRID-TREND' as const, status: 'RUNNING' as const, strategy: 'hybrid' },
+    { id: 'SQUEEZE-EXP-ξ' as const, status: 'RUNNING' as const, strategy: 'squeeze' },
+    { id: 'EMA-SWING-ν' as const, status: 'RUNNING' as const, strategy: 'ema_swing' },
+    { id: 'DONCHIAN-SURGE-ο' as const, status: 'RUNNING' as const, strategy: 'donchian' },
+    { id: 'ALMA-CHAMPION-λ' as const, status: 'RUNNING' as const, strategy: 'alma' },
+    { id: 'CROWDING-ι' as const, status: 'RUNNING' as const, strategy: 'crowding' },
+  ];
+  const ids = fleetRuntimes(running, true).map((a) => a.id);
+  assert.equal(ids[0], 'ALMA-CHAMPION-λ');
+  assert.equal(ids.at(-1), 'HYBRID-TREND');
+  assert.ok(ids.indexOf('CROWDING-ι') < ids.indexOf('EMA-SWING-ν'));
+});

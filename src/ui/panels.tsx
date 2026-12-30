@@ -5,7 +5,7 @@ import { padLine, rule, runningCount, type CurrencyMode } from './format.js';
 import { renderHeaderLines, renderCol1Lines, renderCol3Lines, renderCol4Lines, renderPerfLines, renderFooterLines } from './accountPanels.js';
 import { renderCol2Lines, renderMetricsLines, renderDetailLines, renderLogLines, formatAllLogLines } from './marketPanels.js';
 
-type StoreFields = 'mode' | 'equity' | 'upnl' | 'marginUsed' | 'positions' | 'agents' | 'logs' | 'spotPrices' | 'initialEquity' | 'totalPnl' | 'totalPnlPct'
+type StoreFields = 'mode' | 'equity' | 'upnl' | 'marginUsed' | 'availableBalance' | 'positionLocked' | 'orderLocked' | 'positions' | 'agents' | 'logs' | 'spotPrices' | 'initialEquity' | 'totalPnl' | 'totalPnlPct'
   | 'successRate' | 'sharpe' | 'maxDd' | 'var95' | 'liqEvents' | 'sessionDecisions' | 'sessionExecuted' | 'sessionMonitored' | 'apiWeight' | 'wsStatus'
   | 'venue' | 'exposurePct' | 'minLiqDistancePct' | 'corrBtcEth' | 'funding' | 'strategyMetrics' | 'marketIntel' | 'fxRate' | 'options';
 

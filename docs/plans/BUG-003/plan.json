@@ -1,0 +1,84 @@
+{
+  "featureId": "BUG-003",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Extend PaperExchangeClient with wallet lock breakdown, listOpenOrders, and cancelOrder; recover leaked open IOC orders in sendOrder; expose availableBalance/locks and resting order cancel from RemoteBroker and BinanceService",
+      "acceptanceCriteria": [
+        "ACC-001: PaperExchangeClient parses wallet.position_locked and wallet.order_locked, lists open orders via walkPages, and cancels orders by id handling 409",
+        "ACC-002: sendOrder cancels a leaked open IOC entry order returned by findOrder after VenueUnavailableError",
+        "ACC-003: RemoteBroker and BinanceService wire cancelAll, cancelAllResting, and cancelEntryOrders through to the broker and return wallet breakdown from getAccount"
+      ],
+      "verification": {
+        "command": [
+          "npx",
+          "tsx",
+          "--test",
+          "tests/paperExchangeClient.test.ts",
+          "tests/remoteBroker.orders.test.ts",
+          "tests/binanceService.remote.test.ts"
+        ],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/binance/paperExchangeClient.ts",
+        "src/binance/remoteOrders.ts",
+        "src/binance/remoteBroker.ts",
+        "src/binance/client.ts",
+        "tests/support/fakeExchange.ts",
+        "tests/paperExchangeClient.test.ts",
+        "tests/remoteBroker.orders.test.ts",
+        "tests/binanceService.remote.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "medium"
+    },
+    {
+      "id": "TASK-002",
+      "description": "Propagate broker availableBalance and lock breakdown to RiskAgent, AppState, and telemetry; fix FLEET_ORDER sorting; render broker free margin and order-locked breakdown in cockpit",
+      "acceptanceCriteria": [
+        "ACC-004: RiskAgent uses ctx.availableMargin when provided instead of ignoring order-locked margin",
+        "ACC-005: fleetRuntimes includes EMA-SWING-ν, SQUEEZE-EXP-ξ, and DONCHIAN-SURGE-ο in FLEET_ORDER and sorts unknown ids last",
+        "ACC-006: accountPanels displays broker availableBalance as Free, shows pos/ord breakdown when orderLocked > 0, and surfaces locked order margin when 0 positions are open"
+      ],
+      "verification": {
+        "command": [
+          "npx",
+          "tsx",
+          "--test",
+          "tests/riskAgent.engine.test.ts",
+          "tests/telemetry.test.ts",
+          "tests/cockpit.test.ts"
+        ],
+        "expectedStatus": "passed"
+      },
+      "dependencies": ["TASK-001"],
+      "likelyFiles": [
+        "src/agents/BaseAgent.ts",
+        "src/agents/RiskAgent.ts",
+        "src/types.ts",
+        "src/runtime/opsHooks.ts",
+        "src/runtime/Orchestrator.ts",
+        "src/runtime/telemetry.ts",
+        "src/ui/accountPanels.ts",
+        "tests/riskAgent.engine.test.ts",
+        "tests/telemetry.test.ts",
+        "tests/cockpit.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "low"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TASK-001",
+      "to": "TASK-002",
+      "type": "blocks",
+      "reason": "TASK-002 consumes availableBalance, positionLocked, and orderLocked exposed by RemoteBroker and BinanceService in TASK-001"
+    }
+  ],
+  "verticalSlices": [
+    ["TASK-001", "TASK-002"]
+  ]
+}

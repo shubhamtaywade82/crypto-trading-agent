@@ -144,6 +144,14 @@ export const EnvSchema = z.object({
   MEAN_REVERT: z.enum(['off', 'on']).default('off'),
   /** Disabled by default: 1/3 profitable folds, -0.11 E[R] at base costs. */
   MOMENTUM: z.enum(['off', 'on']).default('off'),
+  /** Hybrid trend strategy: off (default), shadow (structured logs, zero orders), or paper. Live execution refused. */
+  HYBRID_TREND: z.enum(['off', 'shadow', 'paper']).default('off'),
+  HYBRID_SYMBOLS: z.string().default('ETHUSDT,SOLUSDT'),
+  HYBRID_PRIORITY_SYMBOLS: z.string().default('ETHUSDT,SOLUSDT'),
+  HYBRID_ADDITION_POLICY: z.enum(['AVERAGING_ONLY', 'PYRAMIDING_ONLY', 'HYBRID_SELECTED']).default('HYBRID_SELECTED'),
+  HYBRID_MAX_LEVERAGE: z.coerce.number().min(1).max(5).default(5),
+  HYBRID_CAMPAIGN_RISK_PCT: z.coerce.number().positive().max(5).default(1.0),
+  HYBRID_PORTFOLIO_RISK_PCT: z.coerce.number().positive().max(10).default(1.5),
   /** CROWDING-ι only trades when an untaken liquidity pool pays at least this multiple of its stop distance. */
   CROWDING_MIN_REWARD_RISK: z.coerce.number().min(0).default(1.5),
   EVENTS_PATH: pathWithDefault('data/events.jsonl'),
@@ -219,6 +227,13 @@ export const EnvSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['LLM_COUNCIL_AUTOTRADE'],
       message: 'LLM_COUNCIL_AUTOTRADE=on is refused: LLM-selected entries need the expectancy gate (docs/superpowers/specs/2026-10-17-intraday-decision-contract-design.md, section 5), which is not implemented yet',
+    });
+  }
+  if (env.MODE === 'live' && env.ALERT_ONLY === 'off' && env.HYBRID_TREND === 'paper') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['HYBRID_TREND'],
+      message: 'HYBRID_TREND=paper is refused in MODE=live: live execution requires separate operator authorization and strategy approval.',
     });
   }
   if (env.MODE === 'live' && env.TEV1_GATE === 'on') {
@@ -393,6 +408,15 @@ export const config = {
   },
   momentum: {
     enabled: env.MOMENTUM === 'on',
+  },
+  hybridTrend: {
+    mode: env.HYBRID_TREND,
+    symbols: parseSymbols(env.HYBRID_SYMBOLS).filter(Boolean),
+    prioritySymbols: parseSymbols(env.HYBRID_PRIORITY_SYMBOLS).filter(Boolean),
+    additionPolicy: env.HYBRID_ADDITION_POLICY,
+    maxLeverage: env.HYBRID_MAX_LEVERAGE,
+    maxTradeRiskPct: env.HYBRID_CAMPAIGN_RISK_PCT,
+    maxPortfolioRiskPct: env.HYBRID_PORTFOLIO_RISK_PCT,
   },
   eventsPath: env.EVENTS_PATH,
   notificationsPath: env.NOTIFICATIONS_PATH,

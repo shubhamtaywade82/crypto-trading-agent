@@ -23,7 +23,7 @@ const fillRows = (rows: string[], width: number, rowCount: number) => {
   return rows.slice(0, rowCount);
 };
 const marginPct = (p: CockpitProps) => dp(p.equity > 0 ? (p.marginUsed / p.equity) * 100 : 0);
-const freeMargin = (p: CockpitProps) => Math.max(0, p.equity - p.marginUsed);
+const freeMargin = (p: CockpitProps) => (p.availableBalance !== undefined ? Math.max(0, p.availableBalance) : Math.max(0, p.equity - p.marginUsed));
 
 // Derived from equity so the equity line and the PnL line can never disagree between loops; null until a baseline exists
 function pnlSinceStart(p: CockpitProps): { usd: number; pct: number } | null {
@@ -177,6 +177,9 @@ function renderFuturesPositions(p: CockpitProps, width: number, rowCount: number
   const rows: string[] = [];
   if (p.positions.length === 0) {
     rows.push(padLine(`   ${chalk.gray('no open positions')}`, width));
+    if (p.orderLocked && p.orderLocked > 0) {
+      rows.push(padLine(`   ${chalk.yellow(`${fmtCurrency(p.orderLocked, mode, fx)} locked in orders`)}`, width));
+    }
   } else {
     p.positions.forEach((pos, i) => {
       const pnl = pnlColor(pos.upnl)(fmtSignedCurrency(pos.upnl, mode, fx));
@@ -230,6 +233,9 @@ export function renderCol4Lines(p: CockpitProps, width = 30, rowCount = 29): str
     padLine(` ${chalk.cyan.bold('ACCOUNT & MARGIN')}`, width),
     padLine(`   ${chalk.gray('Unrealized ')}${pnlColor(p.upnl).bold(fmtSignedCurrency(p.upnl, mode, fx))}`, width),
     padLine(`   ${chalk.gray('Margin     ')}${chalk.white(fmtCurrency(p.marginUsed, mode, fx))}${chalk.gray(` (${marginPct(p)}%)`)}`, width),
+    ...(p.orderLocked && p.orderLocked > 0
+      ? [padLine(`   ${chalk.yellow(`pos ${fmtCurrency(p.positionLocked ?? 0, mode, fx)} │ ord ${fmtCurrency(p.orderLocked, mode, fx)}`)}`, width)]
+      : []),
     padLine(`   ${chalk.gray('Free       ')}${chalk.white(fmtCurrency(freeMargin(p), mode, fx))}`, width),
     separator(width),
     ...riskRows(p, width),

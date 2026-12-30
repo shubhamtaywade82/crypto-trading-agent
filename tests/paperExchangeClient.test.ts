@@ -402,3 +402,51 @@ test('a hung request is aborted after timeoutMs and raises VenueUnavailableError
     clearInterval(keepAlive);
   }
 });
+
+test('getAccount parses optional wallet position_locked and order_locked breakdown', async () => {
+  const client = clientFor([{ status: 200, json: {
+    account_id: 'ACC-1', currency: 'USD', margin: '10000.0', available_balance: '258.19',
+    locked_margin: '9394.85', equity: '9653.04', unrealized_pnl: '0.0', realized_pnl: '144.79', positions_count: 0,
+    wallet: { available: '258.19', locked: 9394.85, position_locked: 0, order_locked: 9394.85 },
+  } }], []);
+
+  const account = await client.getAccount();
+
+  assert.equal(account?.positionLocked, 0);
+  assert.equal(account?.orderLocked, 9394.85);
+});
+
+test('listOpenOrders walks paginated /api/orders and returns only status === open', async () => {
+  const calls: Call[] = [];
+  const client = clientFor([
+    { status: 200, json: { data: [
+      { id: 10, symbol: 'SOLUSDT', side: 'sell', status: 'rejected', locked_margin: '0.0', client_order_id: 'rej-1' },
+      { id: 11, symbol: 'SOLUSDT', side: 'sell', status: 'open', locked_margin: '654.18', client_order_id: 'open-1' },
+    ], next_cursor: 'p2' } },
+    { status: 200, json: { data: [
+      { id: 12, symbol: 'ETHUSDT', side: 'buy', status: 'open', locked_margin: '136.29', client_order_id: 'open-2' },
+    ], next_cursor: null } },
+  ], calls);
+
+  const open = await client.listOpenOrders();
+
+  assert.deepEqual(open.map((o) => [o.orderId, o.symbol, o.lockedMargin]), [
+    [11, 'SOLUSDT', 654.18],
+    [12, 'ETHUSDT', 136.29],
+  ]);
+  assert.equal(calls.length, 2);
+});
+
+test('cancelOrder deletes /api/orders/:id and resolves the terminal order on 409', async () => {
+  const calls: Call[] = [];
+  const client = clientFor([
+    { status: 200, json: { id: 11, status: 'cancelled' } },
+    { status: 409, json: { error: 'already filled' } },
+    { status: 200, json: { data: [{ id: 12, status: 'filled', client_order_id: 'open-2', filled_quantity: '1.0' }], next_cursor: null } },
+  ], calls);
+
+  assert.deepEqual(await client.cancelOrder(11), { orderId: 11, status: 'cancelled' });
+  assert.equal(calls[0].method, 'DELETE');
+  assert.equal(calls[0].url, 'http://localhost:3000/api/orders/11');
+  assert.deepEqual(await client.cancelOrder(12, 'open-2'), { orderId: 12, status: 'filled', filledQuantity: 1, clientOrderId: 'open-2' });
+});

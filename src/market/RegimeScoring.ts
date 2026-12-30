@@ -1,4 +1,13 @@
-import type { MarketRegime, RegimeSnapshot, TimeframeState, TrendDirection, VolatilityRegime } from './types.js';
+import type {
+  HybridRegimeSnapshot,
+  HybridRegimeState,
+  MarketRegime,
+  RegimeSnapshot,
+  TimeframeState,
+  TrendDirection,
+  VolatilityRegime,
+} from './types.js';
+import type { DerivativesSnapshot } from './MarketDataTypes.js';
 import { classifyRegime } from './RegimeEngine.js';
 
 /**
@@ -138,5 +147,176 @@ export class RegimeTracker {
       confidence: state.held === 'TREND_UP' || state.held === 'TREND_DOWN' ? trend : 1 - Math.max(raw.up, raw.down),
       trendScore: raw.up >= raw.down ? raw.up : -raw.down,
     };
+  }
+}
+
+export interface HybridRegimeOptions {
+  entryThreshold: number;
+  directionalThreshold: number;
+  remainThreshold: number;
+  exitThreshold: number;
+  confirmBars: number;
+}
+
+export interface HybridDerivativesInput {
+  derivatives?: DerivativesSnapshot | null;
+  cvd?: number | null;
+}
+
+export interface HybridScoreResult {
+  total: number;
+  bullScore: number;
+  bearScore: number;
+  missingComponents: string[];
+  vetoes: string[];
+  rawRegime: HybridRegimeState;
+}
+
+export const DEFAULT_HYBRID_REGIME_OPTIONS: HybridRegimeOptions = {
+  entryThreshold: 75,
+  directionalThreshold: 65,
+  remainThreshold: 65,
+  exitThreshold: 60,
+  confirmBars: 2,
+};
+
+function adxPoints(adx: number | null): number {
+  if (adx === null || adx < 15) return 0;
+  if (adx < 20) return 4;
+  if (adx < 25) return 8;
+  if (adx <= 30) return 12;
+  return 15;
+}
+
+function chopPoints(chop: number | null | undefined): number {
+  if (chop === null || chop === undefined || chop > 55) return 0;
+  if (chop > 50) return 3;
+  if (chop >= 45) return 6;
+  return 10;
+}
+
+function atrRatioPoints(ratio: number | null | undefined): number {
+  if (ratio === null || ratio === undefined || ratio < 0.8) return 0;
+  return ratio < 1.0 ? 5 : 10;
+}
+
+function directionalBase(tf1h: TimeframeState, tf4h: TimeframeState, dir: 1 | -1): number {
+  let pts = 0;
+  const htfOk = tf4h.ema50 !== null && tf4h.ema200 !== null && tf4h.lastClose > 0
+    && dir * (tf4h.ema50 - tf4h.ema200) > 0 && dir * (tf4h.lastClose - tf4h.ema200) > 0;
+  if (htfOk) pts += 20;
+  if (tf4h.ema50SlopePct !== null && tf4h.ema50SlopePct !== undefined && dir * tf4h.ema50SlopePct > 0) pts += 10;
+  const ema1hOk = tf1h.ema9 !== null && tf1h.ema9 !== undefined && tf1h.ema21 !== null && tf1h.ema21 !== undefined
+    && dir * (tf1h.ema9 - tf1h.ema21) > 0 && dir * (tf1h.lastClose - tf1h.ema21) > 0;
+  if (ema1hOk) pts += 10;
+  const targetDir: TrendDirection = dir === 1 ? 'BULLISH' : 'BEARISH';
+  if (tf1h.superTrend?.direction === targetDir) pts += 10;
+  return pts;
+}
+
+function derivativesPoints(flow: HybridDerivativesInput | undefined, missing: string[]): { bull: number; bear: number } {
+  const deriv = flow?.derivatives ?? null;
+  const cvd = flow?.cvd ?? null;
+  if (!deriv && cvd === null) {
+    missing.push('derivatives');
+    return { bull: 0, bear: 0 };
+  }
+  let bull = 0;
+  let bear = 0;
+  if (deriv?.openInterestChangePct === null || deriv?.openInterestChangePct === undefined) missing.push('openInterest');
+  else if (deriv.openInterestChangePct > 0) { bull += 5; bear += 5; }
+  if (deriv?.takerBuySellRatio === null || deriv?.takerBuySellRatio === undefined) missing.push('takerRatio');
+  else if (deriv.takerBuySellRatio > 1) bull += 5;
+  else if (deriv.takerBuySellRatio < 1) bear += 5;
+  if (cvd === null) missing.push('cvd');
+  else if (cvd > 0) bull += 5;
+  else if (cvd < 0) bear += 5;
+  return { bull, bear };
+}
+
+function classifyHybridRaw(
+  bull: number, bear: number, tf1h: TimeframeState, opts: HybridRegimeOptions, held: HybridRegimeState | null,
+): HybridRegimeState {
+  if ((tf1h.atrPercentile ?? 0) >= 95 || (tf1h.atrRatio ?? 0) >= 2.5) return 'HIGH_VOLATILITY';
+  if ((tf1h.adx14 ?? 0) < 18 || (tf1h.choppiness14 ?? 0) > 55) return 'RANGING';
+  const bullNeed = held === 'TRENDING_BULLISH' ? opts.remainThreshold : opts.entryThreshold;
+  const bearNeed = held === 'TRENDING_BEARISH' ? opts.remainThreshold : opts.entryThreshold;
+  if (bull >= bullNeed && bull > bear) return 'TRENDING_BULLISH';
+  if (bear >= bearNeed && bear > bull) return 'TRENDING_BEARISH';
+  return 'UNCERTAIN';
+}
+
+/** Explainable 0-100 multi-timeframe regime scorer. Missing derivatives score strictly 0 and are listed. */
+export function scoreHybridRegime(
+  tf1h: TimeframeState,
+  tf4h: TimeframeState,
+  flow?: HybridDerivativesInput,
+  options: HybridRegimeOptions = DEFAULT_HYBRID_REGIME_OPTIONS,
+  held: HybridRegimeState | null = null,
+): HybridScoreResult {
+  const missing: string[] = [];
+  const vetoes: string[] = [];
+  const shared = adxPoints(tf1h.adx14) + chopPoints(tf1h.choppiness14) + atrRatioPoints(tf1h.atrRatio);
+  const deriv = derivativesPoints(flow, missing);
+  const bullBase = directionalBase(tf1h, tf4h, 1);
+  const bearBase = directionalBase(tf1h, tf4h, -1);
+  const bullScore = Math.min(100, bullBase > 0 ? bullBase + shared + deriv.bull : 0);
+  const bearScore = Math.min(100, bearBase > 0 ? bearBase + shared + deriv.bear : 0);
+  if ((tf1h.atrPercentile ?? 0) >= 95 || (tf1h.atrRatio ?? 0) >= 2.5) vetoes.push('HIGH_VOLATILITY');
+  const rawRegime = classifyHybridRaw(bullScore, bearScore, tf1h, options, held);
+  return { total: Math.max(bullScore, bearScore), bullScore, bearScore, missingComponents: missing, vetoes, rawRegime };
+}
+
+interface HybridTracked {
+  held: HybridRegimeState;
+  barsInRegime: number;
+  pending: HybridRegimeState | null;
+  pendingBars: number;
+  lastBar: number;
+  last: HybridRegimeSnapshot;
+}
+
+/** Per-symbol hybrid regime tracker keyed on closed 1h bars with hysteresis and dwell confirmation. */
+export class HybridRegimeTracker {
+  private readonly states = new Map<string, HybridTracked>();
+  private readonly options: HybridRegimeOptions;
+
+  constructor(options: Partial<HybridRegimeOptions> = {}) {
+    this.options = { ...DEFAULT_HYBRID_REGIME_OPTIONS, ...options };
+  }
+
+  update(symbol: string, barTime: number, tf1h: TimeframeState, tf4h: TimeframeState, flow?: HybridDerivativesInput): HybridRegimeSnapshot {
+    const prior = this.states.get(symbol);
+    if (prior && prior.lastBar === barTime) return prior.last;
+    const scored = scoreHybridRegime(tf1h, tf4h, flow, this.options, prior?.held ?? null);
+    const state = this.advance(prior, scored.rawRegime, barTime);
+    state.last = {
+      regime: state.held, rawRegime: scored.rawRegime, score: scored.total, bullScore: scored.bullScore,
+      bearScore: scored.bearScore, barsInRegime: state.barsInRegime, pendingRegime: state.pending,
+      pendingBars: state.pendingBars, missingComponents: scored.missingComponents, vetoes: scored.vetoes, barTime,
+    };
+    this.states.set(symbol, state);
+    return state.last;
+  }
+
+  private advance(prior: HybridTracked | undefined, raw: HybridRegimeState, barTime: number): HybridTracked {
+    if (!prior) return { held: raw, barsInRegime: 1, pending: null, pendingBars: 0, lastBar: barTime, last: undefined as unknown as HybridRegimeSnapshot };
+    const next: HybridTracked = { ...prior, lastBar: barTime };
+    if (raw === next.held) {
+      next.barsInRegime += 1;
+      next.pending = null;
+      next.pendingBars = 0;
+      return next;
+    }
+    next.pendingBars = next.pending === raw ? next.pendingBars + 1 : 1;
+    next.pending = raw;
+    next.barsInRegime += 1;
+    if (next.pendingBars >= this.options.confirmBars) {
+      next.held = raw;
+      next.barsInRegime = 1;
+      next.pending = null;
+      next.pendingBars = 0;
+    }
+    return next;
   }
 }

@@ -4,6 +4,8 @@ import { ExecutionSimulator, liquidationPrice } from './ExecutionSimulator.js';
 import type { SimTrade } from './types.js';
 import { advance, initState, type LotRules, type PmConfig, type PmInput, type PmState } from '../position/PositionManager.js';
 import type { SymbolFeatures } from '../position/PositionDriver.js';
+import { applyFill, applyFunding as applyCampaignFunding } from '../position/CampaignAccounting.js';
+import type { CampaignRecord } from '../strategy/hybrid-trend/types.js';
 
 /** Position-manager hooks for the bar loop; absent means the legacy fixed stop/target behaviour. */
 export interface BarManager {
@@ -37,6 +39,7 @@ interface SimPosition {
   worst: number;
   positionId: string;
   pm: PmState | null;
+  campaign?: CampaignRecord;
 }
 
 export interface OpenRequest {
@@ -54,6 +57,7 @@ export interface OpenRequest {
   fee: number;
   slippage: number;
   openedAt: number;
+  campaign?: CampaignRecord;
 }
 
 export interface ExitFill {
@@ -109,6 +113,7 @@ export class PortfolioSimulator {
       worst: request.fillPrice,
       positionId: `${request.symbol}:${request.strategy}:${request.openedAt}:${this.positionCounter++}`,
       pm: null,
+      ...(request.campaign ? { campaign: request.campaign } : {}),
     });
   }
 
@@ -244,6 +249,11 @@ export class PortfolioSimulator {
     return { symbol: pos.symbol, price: quote.price, reason };
   }
 
+  /** Returns the active campaign snapshot for a symbol, when present. */
+  campaignOf(symbol: string): CampaignRecord | undefined {
+    return this.holderOf(symbol)?.campaign;
+  }
+
   /** Same-side add by the owning strategy: weighted-average entry, new levels replace the old ones (venue parity). */
   scaleIn(pos: SimPosition, request: OpenRequest): void {
     this.realized -= request.fee;
@@ -258,7 +268,18 @@ export class PortfolioSimulator {
     pos.mark = request.fillPrice;
     pos.best = request.fillPrice;
     pos.worst = request.fillPrice;
-    pos.pm = null; // the scaled position gets a fresh manager state on the new levels
+    pos.pm = pos.campaign ? pos.pm : null; // preserve campaign-managed state across approved scale-ins
+    if (pos.campaign) {
+      pos.campaign = applyFill(pos.campaign, {
+        fillId: `${pos.positionId}:add:${request.openedAt}:${pos.campaign.fills.length}`,
+        kind: 'ADDITION',
+        side: request.side,
+        price: String(request.fillPrice),
+        qty: String(request.qty),
+        fee: String(request.fee),
+        timestamp: request.openedAt,
+      });
+    }
   }
 
   /** Applies a funding payment to every open position of `symbol`: longs pay positive rates. */
@@ -268,8 +289,14 @@ export class PortfolioSimulator {
       const payment = -rate * pos.mark * pos.qty * (pos.side === 'LONG' ? 1 : -1);
       this.realized += payment;
       pos.funding += payment;
+      if (pos.campaign) {
+        pos.campaign = applyCampaignFunding(pos.campaign, {
+          fundingId: `${pos.positionId}:fund:${at}`,
+          amount: String(payment),
+          timestamp: at,
+        });
+      }
     }
-    void at;
   }
 
   /** Close every open position at the given marks (end-of-replay liquidation of inventory). */

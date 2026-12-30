@@ -24,6 +24,12 @@ export interface TimeframeState {
   bollingerLower: number | null;
   /** Volume of the latest candle vs the previous 20 (z-score); null when history is too short or flat. */
   volumeZ?: number | null;
+  ema9?: number | null;
+  ema21?: number | null;
+  ema50SlopePct?: number | null;
+  choppiness14?: number | null;
+  atrRatio?: number | null;
+  superTrend?: { line: number; direction: TrendDirection } | null;
 }
 
 export interface SwingPoint {
@@ -223,6 +229,22 @@ export interface RegimeSnapshot {
   trendScore?: number;
 }
 
+export type HybridRegimeState = 'TRENDING_BULLISH' | 'TRENDING_BEARISH' | 'RANGING' | 'HIGH_VOLATILITY' | 'UNCERTAIN';
+
+export interface HybridRegimeSnapshot {
+  regime: HybridRegimeState;
+  rawRegime: HybridRegimeState;
+  score: number;
+  bullScore: number;
+  bearScore: number;
+  barsInRegime: number;
+  pendingRegime: HybridRegimeState | null;
+  pendingBars: number;
+  missingComponents: string[];
+  vetoes: string[];
+  barTime: number;
+}
+
 export interface MarketState {
   version: 1;
   symbol: string;
@@ -252,6 +274,7 @@ export interface MarketState {
   meanReversion: MeanReversionState;
   derivatives?: DerivativesSnapshot | null;
   crowding?: CrowdingSnapshot | null;
+  hybridRegime?: HybridRegimeSnapshot;
 }
 
 export interface CrowdingSnapshot {

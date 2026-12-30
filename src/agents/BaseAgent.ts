@@ -17,6 +17,8 @@ export interface MarketContext {
   marks: Record<string, number>;
   spot: Record<string, number>;
   equity: number;
+  /** Broker-reported free margin (excludes collateral locked in resting orders). Falls back to equity minus open position margin when absent. */
+  availableMargin?: number;
   positions?: Position[];
   marketState?: Record<string, MarketState>;
   marketDataV2?: Record<string, MarketDataSnapshot>;
@@ -47,7 +49,19 @@ export abstract class BaseAgent extends EventEmitter {
 
   async run(ctx: MarketContext): Promise<Signal[]> {
     if (this.status !== 'RUNNING') return [];
-    return this.analyze(ctx);
+    const prepared = await this.prepare(ctx);
+    const signals = await this.analyze(prepared);
+    return this.postProcess(signals, prepared);
+  }
+
+  /** Overridable pre-processing hook. Default: pass through unchanged. */
+  protected async prepare(ctx: MarketContext): Promise<MarketContext> {
+    return ctx;
+  }
+
+  /** Overridable post-processing hook. Default: pass through unchanged. */
+  protected postProcess(signals: Signal[], ctx: MarketContext): Signal[] {
+    return signals;
   }
 
   protected abstract analyze(ctx: MarketContext): Promise<Signal[]>;

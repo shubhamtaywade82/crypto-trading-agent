@@ -21,6 +21,7 @@ export type AgentId =
   | 'EMA-SWING-ν'
   | 'SQUEEZE-EXP-ξ'
   | 'DONCHIAN-SURGE-ο'
+  | 'HYBRID-TREND'
   // Not an orchestrator agent: the log channel of the embedded multi-model fleet (FleetSupervisor)
   | 'FLEET';
 export type SignalType = 'OPEN_LONG' | 'OPEN_SHORT' | 'OPEN_HEDGE' | 'OPEN_FUNDING_SHORT' | 'CLOSE' | 'MONITOR' | 'ALERT';
@@ -170,6 +171,12 @@ export interface AppState {
   initialEquity: number;
   upnl: number;
   marginUsed: number;
+  /** Broker-reported free margin; falls back to equity - marginUsed when omitted. */
+  availableBalance?: number;
+  /** Collateral locked in open positions, when reported by the broker wallet. */
+  positionLocked?: number;
+  /** Collateral locked in resting open orders, when reported by the broker wallet. */
+  orderLocked?: number;
   positions: Position[];
   agents: AgentState[];
   logs: LogEntry[];

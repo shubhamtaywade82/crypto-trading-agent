@@ -15,6 +15,9 @@ import { decisionContextOf } from '../market/VolatilityPhase.js';
  * gate. Agents without entry/SL/TP (e.g. FUNDING-ARB-α) and paper-only feature agents
  * (e.g. ADAPTIVE-ST-ζ) are intentionally excluded — they cannot produce a TradeIntent.
  */
+/** Dedicated campaign strategy passed through outside legacy single-shot fusion conflicts. */
+export const HYBRID_AGENT_ID: AgentId = 'HYBRID-TREND';
+
 export const FUSION_AGENTS: ReadonlySet<string> = new Set([
   'STRUCTURE-TREND-η',
   'STRUCT-LIQ-η',

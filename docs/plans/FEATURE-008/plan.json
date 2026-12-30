@@ -1,0 +1,56 @@
+{
+  "featureId": "FEATURE-008",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Implement pure TrendEntryEvaluator with regime/bias gating, pullback level selection, 15m confirmation, and tick-rounded limit/stop calculation",
+      "acceptanceCriteria": [
+        "ACC-001: evaluateTrendEntry emits valid limit entry and structural stop, or NO_TRADE with deterministic reason codes"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridTrendStrategy.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/strategy/hybrid-trend/TrendEntryEvaluator.ts",
+        "tests/hybridTrendStrategy.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "low"
+    },
+    {
+      "id": "TASK-002",
+      "description": "Implement AdditionEvaluator, deterministic CampaignManager with atomic persistence, and minimal PositionManager.isStale campaign hook",
+      "acceptanceCriteria": [
+        "ACC-002: evaluateAddition enforces technical averaging, profitable pyramiding, and maxAdditions",
+        "ACC-003: CampaignManager enforces state transitions, HYBRID_SELECTED lock, pending mutex, milestone irreversibility, zero-qty close, and restart persistence",
+        "ACC-004: isStale exempts reconciled same-side campaign positions without changing legacy behavior"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridAdditionPolicy.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": ["TASK-001"],
+      "likelyFiles": [
+        "src/strategy/hybrid-trend/AdditionEvaluator.ts",
+        "src/position/CampaignManager.ts",
+        "src/position/PositionManager.ts",
+        "tests/hybridAdditionPolicy.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "medium"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TASK-001",
+      "to": "TASK-002",
+      "reason": "AdditionEvaluator and CampaignManager share entry/decision types and campaign invariants"
+    }
+  ],
+  "verticalSlices": [
+    ["TASK-001"],
+    ["TASK-002"]
+  ]
+}

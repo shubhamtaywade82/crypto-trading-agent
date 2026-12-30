@@ -1,0 +1,32 @@
+{
+  "featureId": "FEATURE-012",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Implement HybridTrendStrategy BaseAgent wrapper, config.ts env flags (live-blocked), and minimal CandidateFlow/Orchestrator wiring",
+      "acceptanceCriteria": [
+        "ACC-001: HYBRID_TREND defaults off, validates multi-symbol/priority, refuses MODE=live",
+        "ACC-002: Evaluates priority symbols first",
+        "ACC-003: Shadow places zero orders; paper enforces all safety gates"
+      ],
+      "verification": {
+        "command": ["npx", "tsx", "--test", "tests/hybridTrendOrchestrator.test.ts"],
+        "expectedStatus": "passed"
+      },
+      "dependencies": [],
+      "likelyFiles": [
+        "src/strategy/hybrid-trend/HybridTrendStrategy.ts",
+        "src/config.ts",
+        "src/decision/CandidateFlow.ts",
+        "src/runtime/Orchestrator.ts",
+        "tests/hybridTrendOrchestrator.test.ts"
+      ],
+      "estimatedScope": "m",
+      "risk": "medium"
+    }
+  ],
+  "edges": [],
+  "verticalSlices": [
+    ["TASK-001"]
+  ]
+}

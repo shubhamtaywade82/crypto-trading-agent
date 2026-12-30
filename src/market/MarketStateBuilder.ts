@@ -1,7 +1,7 @@
 import type { Candle } from '../types.js';
 import { detectLiquidity } from './LiquidityEngine.js';
 import { classifyRegime, buildTimeframeState } from './RegimeEngine.js';
-import { RegimeTracker, type RegimeOptions } from './RegimeScoring.js';
+import { HybridRegimeTracker, RegimeTracker, type RegimeOptions } from './RegimeScoring.js';
 import { calculateCrowding } from './CrowdingEngine.js';
 import { calculateMeanReversion } from './MeanReversionEngine.js';
 import { analyzeStructure, calculateRangePricing } from './StructureEngine.js';
@@ -32,6 +32,7 @@ function nativeOrResampled(
 export class MarketStateBuilder {
   private cache = new Map<string, MarketState>();
   private readonly regimeTracker: RegimeTracker | null;
+  private readonly hybridRegimeTracker = new HybridRegimeTracker();
 
   /** Pass regime options to use the scored regime with hysteresis; omit for the original first-match classifier. */
   constructor(regimeOptions?: Partial<RegimeOptions>) {
@@ -86,6 +87,9 @@ export class MarketStateBuilder {
       ? this.regimeTracker.update(input.symbol, latestClosedTime, timeframes['15m'], timeframes['1h'])
       : classifyRegime(timeframes['15m'], timeframes['1h']);
 
+    const latest1hTime = tf1h.at(-1)?.openTime ?? latestClosedTime;
+    const hybridRegime = this.hybridRegimeTracker.update(input.symbol, latest1hTime, timeframes['1h'], timeframes['4h'], { derivatives });
+
     const state: MarketState = {
       version: 1,
       symbol: input.symbol,
@@ -93,6 +97,7 @@ export class MarketStateBuilder {
       mark: input.mark,
       fundingRate: input.fundingRate,
       regime,
+      hybridRegime,
       timeframes,
       htfStructure,
       ltfStructure,

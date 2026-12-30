@@ -1,5 +1,6 @@
 import type { Candle, Side } from '../types.js';
 import type { ExitReason } from '../types.js';
+import { isolatedLiquidationPrice, type MaintenanceTier } from '../risk/liquidation.js';
 import type { ReplayCosts } from './types.js';
 
 export interface FillQuote {
@@ -63,6 +64,25 @@ export class ExecutionSimulator {
     };
   }
 
+  /** Evaluates a resting limit order fill on one bar; returns null if price never reaches the limit or postOnly would cross. */
+  evaluateRestingLimitFill(input: {
+    side: Side; limitPrice: number; bar: Candle; qty: number; postOnly?: boolean; makerFeeBps?: number;
+  }): FillQuote | null {
+    const { side, limitPrice, bar, qty, postOnly = true, makerFeeBps = 2 } = input;
+    if (!(limitPrice > 0) || !(qty > 0)) return null;
+    if (side === 'LONG') {
+      if (postOnly && limitPrice >= bar.open) return null;
+      const hit = postOnly ? bar.low < limitPrice : bar.low <= limitPrice;
+      if (!hit) return null;
+    } else {
+      if (postOnly && limitPrice <= bar.open) return null;
+      const hit = postOnly ? bar.high > limitPrice : bar.high >= limitPrice;
+      if (!hit) return null;
+    }
+    const feeRate = (postOnly ? makerFeeBps : this.costs.takerFeeBps) / 10_000;
+    return { price: limitPrice, fee: Math.abs(limitPrice * qty) * feeRate, slippage: 0, qty };
+  }
+
   /**
    * Exit evaluation for one open position on one bar. Order of checks:
    * gap-through at the open (worst first), then intrabar stop before intrabar
@@ -74,9 +94,13 @@ export class ExecutionSimulator {
     stopLoss: number | null;
     takeProfit: number | null;
     leverage: number;
+    qty?: number;
+    tiers?: readonly MaintenanceTier[];
   }, bar: Candle): { price: number; reason: ExitReason } | null {
-    const { side, entry, stopLoss, takeProfit, leverage } = input;
-    const liq = liquidationPrice(side, entry, leverage);
+    const { side, entry, stopLoss, takeProfit, leverage, qty, tiers } = input;
+    const liq = tiers && qty && qty > 0
+      ? isolatedLiquidationPrice({ side, entry, qty, leverage, tiers })
+      : liquidationPrice(side, entry, leverage);
     if (side === 'LONG') {
       if (stopLoss !== null) {
         if (bar.open <= stopLoss) return { price: bar.open, reason: 'STOP LOSS' };

@@ -2,6 +2,9 @@ import type { Candle, ExitReason, Side, TradeRecord } from '../types.js';
 import type { NativeTimeframe } from '../market/MarketDataTypes.js';
 import type { MarketRegime } from '../market/types.js';
 import type { RiskLimits } from '../risk/riskConfig.js';
+import type { MetricsPoint } from './archiveDerivatives.js';
+
+export type HybridExperiment = 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
 
 /** Historical market data for one replay: candles per symbol, keyed by native timeframe (15m mandatory). */
 export type ReplayData = Record<string, Partial<Record<NativeTimeframe, Candle[]>>>;
@@ -62,6 +65,14 @@ export interface ReplayConfig {
    * history, whose per-step indicator rebuild makes a replay quadratic in its length.
    */
   historyBars?: number;
+  /** Optional point-in-time 5m derivatives archive series per symbol (never fabricated when absent). */
+  derivatives?: Record<string, MetricsPoint[]>;
+  /** Optional resting limit fill configuration for post-only entries. */
+  limitOrder?: { fillModel: 'resting'; ttlBars: number; postOnly: boolean; makerFeeBps?: number };
+  /** Use REPLAY_MAINTENANCE_TIERS with isolatedLiquidationPrice() instead of flat 0.005 MMR. */
+  bracketLiquidation?: boolean;
+  /** Experiment variant selector for HYBRID-TREND backtests. */
+  hybridExperiment?: HybridExperiment;
 }
 
 /** A closed trade with the replay-only research fields the production TradeRecord cannot carry. */

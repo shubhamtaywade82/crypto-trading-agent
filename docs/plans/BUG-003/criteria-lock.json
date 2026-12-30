@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "featureId": "BUG-003",
+  "lockedAt": "2026-12-30T17:11:51.561Z",
+  "lockedBy": {
+    "kind": "agent"
+  },
+  "entries": [
+    {
+      "taskId": "TASK-001",
+      "criteria": [
+        "ACC-001: PaperExchangeClient parses wallet.position_locked and wallet.order_locked, lists open orders via walkPages, and cancels orders by id handling 409",
+        "ACC-002: sendOrder cancels a leaked open IOC entry order returned by findOrder after VenueUnavailableError",
+        "ACC-003: RemoteBroker and BinanceService wire cancelAll, cancelAllResting, and cancelEntryOrders through to the broker and return wallet breakdown from getAccount"
+      ],
+      "criteriaHash": "2c78eed0374a3dcf5ab3fad6f1496db983767feaa3e095e5615bb123cdff37b5"
+    },
+    {
+      "taskId": "TASK-002",
+      "criteria": [
+        "ACC-004: RiskAgent uses ctx.availableMargin when provided instead of ignoring order-locked margin",
+        "ACC-005: fleetRuntimes includes EMA-SWING-ν, SQUEEZE-EXP-ξ, and DONCHIAN-SURGE-ο in FLEET_ORDER and sorts unknown ids last",
+        "ACC-006: accountPanels displays broker availableBalance as Free, shows pos/ord breakdown when orderLocked > 0, and surfaces locked order margin when 0 positions are open"
+      ],
+      "criteriaHash": "a5c387a7c7af67c0ed71149c36c297825aa49c0b077c07e7344b3514b59334c0"
+    }
+  ],
+  "lockHash": "99fd50ba2b997f253056a6be5bb574a33188efd3dd5ae9dfa9b153d758460528"
+}

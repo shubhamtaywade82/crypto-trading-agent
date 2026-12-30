@@ -248,3 +248,59 @@ export function lastVwap(candles: Candle[], period = 96): number | null {
   const value = windowVwap(candles, candles.length - 1, period);
   return Number.isFinite(value) ? value : null;
 }
+
+export interface SuperTrendValue {
+  line: number;
+  direction: 'BULLISH' | 'BEARISH';
+}
+
+/** Choppiness Index (0..100): low values indicate trending, high values indicate ranging. */
+export function choppinessIndex(candles: Candle[], period = 14): number | null {
+  if (period <= 1 || candles.length < period + 1) return null;
+  let trSum = 0;
+  let maxHigh = -Infinity;
+  let minLow = Infinity;
+  for (let i = candles.length - period; i < candles.length; i++) {
+    const c = candles[i];
+    const prev = candles[i - 1].close;
+    trSum += Math.max(c.high - c.low, Math.abs(c.high - prev), Math.abs(c.low - prev));
+    if (c.high > maxHigh) maxHigh = c.high;
+    if (c.low < minLow) minLow = c.low;
+  }
+  const range = maxHigh - minLow;
+  if (!(range > 0) || !(trSum > 0)) return null;
+  const value = (100 * Math.log10(trSum / range)) / Math.log10(period);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+}
+
+/** Latest finite ATR divided by the mean of the last `baselinePeriod` finite ATR values. */
+export function atrRatio(atrSeries: number[], baselinePeriod = 100): number | null {
+  if (baselinePeriod <= 0) return null;
+  const valid = atrSeries.filter(Number.isFinite);
+  if (valid.length < baselinePeriod) return null;
+  const window = valid.slice(-baselinePeriod);
+  const mean = window.reduce((sum, v) => sum + v, 0) / baselinePeriod;
+  return mean > 0 ? window[baselinePeriod - 1] / mean : null;
+}
+
+/** Standard Wilder-ATR SuperTrend returning the latest band value and trend direction. */
+export function superTrend(candles: Candle[], period = 10, multiplier = 3): SuperTrendValue | null {
+  const atrSeries = wilderAtr(candles, period);
+  let upper = NaN;
+  let lower = NaN;
+  let direction: 'BULLISH' | 'BEARISH' = 'BEARISH';
+  let ready = false;
+  for (let i = period - 1; i < candles.length; i++) {
+    if (!(atrSeries[i] > 0)) continue;
+    const hl2 = (candles[i].high + candles[i].low) / 2;
+    const rawUpper = hl2 + multiplier * atrSeries[i];
+    const rawLower = hl2 - multiplier * atrSeries[i];
+    if (!ready) { upper = rawUpper; lower = rawLower; ready = true; continue; }
+    const prevClose = candles[i - 1].close;
+    lower = rawLower > lower || prevClose < lower ? rawLower : lower;
+    upper = rawUpper < upper || prevClose > upper ? rawUpper : upper;
+    if (direction === 'BEARISH' && candles[i].close > upper) direction = 'BULLISH';
+    else if (direction === 'BULLISH' && candles[i].close < lower) direction = 'BEARISH';
+  }
+  return ready ? { line: direction === 'BULLISH' ? lower : upper, direction } : null;
+}

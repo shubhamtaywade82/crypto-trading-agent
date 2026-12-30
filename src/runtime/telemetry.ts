@@ -9,7 +9,7 @@ import { inferTrend } from '../market/RegimeEngine.js';
 export interface AgentRuntime { id: AgentId; status: 'RUNNING' | 'PAUSED' | 'WATCHING'; strategy: string; note?: string; edgeMultiplier?: number }
 export interface SessionCounters { decisions: number; executed: number; monitored: number }
 export interface TelemetryInput {
-  account: { equity: number; marginUsed: number; initialEquity: number; fxRate?: number };
+  account: { equity: number; marginUsed: number; initialEquity: number; availableBalance?: number; positionLocked?: number; orderLocked?: number; fxRate?: number };
   positions: Position[]; trades: TradeRecord[];
   candles: Record<string, Candle[]>; funding: Record<string, number>; nextFundingTime: number;
   adaptive: Record<string, AdaptiveSuperTrendBar | undefined>;
@@ -28,6 +28,9 @@ export function accountFields(account: TelemetryInput['account'], positions: Pos
     maxDd: perf.maxDrawdownPct,
     totalPnl: perf.totalPnl,
     totalPnlPct: perf.totalPnlPct,
+    ...(account.availableBalance !== undefined ? { availableBalance: account.availableBalance } : {}),
+    ...(account.positionLocked !== undefined ? { positionLocked: account.positionLocked } : {}),
+    ...(account.orderLocked !== undefined ? { orderLocked: account.orderLocked } : {}),
     ...(account.fxRate !== undefined ? { fxRate: account.fxRate } : {}),
   };
 }
@@ -212,8 +215,13 @@ export function buildTelemetry(input: TelemetryInput): Telemetry {
 const FLEET_ORDER: AgentId[] = [
   'ALMA-CHAMPION-λ', 'TREND-ENS-μ', 'FUNDING-ARB-α', 'MOMENTUM-γ', 'ADAPTIVE-ST-ζ',
   'STRUCTURE-TREND-η', 'STRUCT-LIQ-η', 'MEAN-REVERT-θ', 'CROWDING-ι',
+  'DONCHIAN-SURGE-ο', 'EMA-SWING-ν', 'SQUEEZE-EXP-ξ',
   'RISK-MGR-δ', 'EXECUTOR-ε',
 ];
+const fleetRank = (id: AgentId): number => {
+  const index = FLEET_ORDER.indexOf(id);
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+};
 const ADAPTIVE_DISABLED_RUNTIME: AgentRuntime = { id: 'ADAPTIVE-ST-ζ', status: 'PAUSED', strategy: 'ml_adaptive_supertrend' };
 const STRUCT_LIQ_DISABLED_RUNTIME: AgentRuntime = { id: 'STRUCT-LIQ-η', status: 'PAUSED', strategy: 'smc_structure_liquidity' };
 
@@ -233,7 +241,7 @@ export function fleetRuntimes(running: AgentRuntime[], flags: FleetFlags): Agent
     ...(adaptiveEnabled ? [] : [ADAPTIVE_DISABLED_RUNTIME]),
     ...(structLiqEnabled ? [] : [STRUCT_LIQ_DISABLED_RUNTIME]),
   ];
-  return [...running, ...disabled].sort((a, b) => FLEET_ORDER.indexOf(a.id) - FLEET_ORDER.indexOf(b.id));
+  return [...running, ...disabled].sort((a, b) => fleetRank(a.id) - fleetRank(b.id));
 }
 
 /** The venue the cockpit names: the remote broker with its live state, else the local paper engine or live Binance. */

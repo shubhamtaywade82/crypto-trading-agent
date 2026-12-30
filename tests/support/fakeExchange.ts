@@ -9,6 +9,7 @@ import {
   VenueUnavailableError,
   type ExchangeApi,
   type ExchangeRiskEvent,
+  type OpenOrderSnapshot,
   type PaperExchangeAccountSnapshot,
   type PaperExchangePosition,
   type SubmitOrderParams,
@@ -55,6 +56,7 @@ export class FakeExchange implements ExchangeApi {
   private readonly rows = new Map<string, Row>();
   private readonly marks = new Map<string, number>();
   private readonly orders = new Map<string, SubmitOrderResult>();
+  private readonly openOrders = new Map<number | string, OpenOrderSnapshot>();
   private readonly fundingApplied = new Set<string>();
   private readonly riskEvents: ExchangeRiskEvent[] = [];
   private nextId = 1;
@@ -63,8 +65,11 @@ export class FakeExchange implements ExchangeApi {
     this.assertUp();
     if (!this.account) return null;
     const { margin, realized } = this.account;
+    const positionLocked = this.openRows().reduce((sum, row) => sum + row.margin, 0);
+    const orderLocked = [...this.openOrders.values()].reduce((sum, o) => sum + (o.lockedMargin ?? 0), 0);
     return {
       accountId: 'fake', currency: 'USDT', margin, availableBalance: this.account.available, lockedMargin: this.lockedMargin(),
+      positionLocked, orderLocked,
       equity: this.walletEquity(), unrealizedPnl: this.unrealizedTotal(), realizedPnl: realized, positionsCount: this.openRows().length,
     };
   }
@@ -74,6 +79,7 @@ export class FakeExchange implements ExchangeApi {
     this.rows.clear();
     this.marks.clear();
     this.orders.clear();
+    this.openOrders.clear();
     this.fundingApplied.clear();
     this.riskEvents.length = 0;
     this.account = { margin, available: margin, realized: 0 };
@@ -110,6 +116,32 @@ export class FakeExchange implements ExchangeApi {
   async findOrder(clientOrderId: string): Promise<SubmitOrderResult | null> {
     this.assertUp();
     return this.orders.get(clientOrderId) ?? null;
+  }
+
+  async listOpenOrders(): Promise<OpenOrderSnapshot[]> {
+    this.assertUp();
+    return [...this.openOrders.values()];
+  }
+
+  async cancelOrder(orderId: number | string): Promise<SubmitOrderResult> {
+    this.assertUp();
+    const existing = this.openOrders.get(orderId);
+    if (!existing) throw new OrderRejectedError('already terminal', 409, JSON.stringify({ error: 'already terminal' }));
+    this.openOrders.delete(orderId);
+    if (this.account && existing.lockedMargin) this.account.available += existing.lockedMargin;
+    const cancelled: SubmitOrderResult = { orderId, status: 'cancelled', ...(existing.clientOrderId ? { clientOrderId: existing.clientOrderId } : {}) };
+    if (existing.clientOrderId) this.orders.set(existing.clientOrderId, cancelled);
+    return cancelled;
+  }
+
+  /** Test control: seeds a resting open limit order that locks margin on the fake exchange. */
+  seedOpenOrder(order: { symbol: string; side: 'buy' | 'sell'; lockedMargin: number; clientOrderId?: string }): OpenOrderSnapshot {
+    const orderId = this.nextId++;
+    const snap: OpenOrderSnapshot = { orderId, symbol: order.symbol, side: order.side, status: 'open', lockedMargin: order.lockedMargin, clientOrderId: order.clientOrderId };
+    this.openOrders.set(orderId, snap);
+    if (this.account) this.account.available -= order.lockedMargin;
+    if (order.clientOrderId) this.orders.set(order.clientOrderId, { orderId, status: 'open', clientOrderId: order.clientOrderId });
+    return snap;
   }
 
   /** Returns every event: like the real broker's last page, events older than `sinceMs` may be included. */
@@ -162,7 +194,8 @@ export class FakeExchange implements ExchangeApi {
   }
 
   private lockedMargin(): number {
-    return this.openRows().reduce((sum, row) => sum + row.margin, 0);
+    const orderLocked = [...this.openOrders.values()].reduce((sum, o) => sum + (o.lockedMargin ?? 0), 0);
+    return this.openRows().reduce((sum, row) => sum + row.margin, 0) + orderLocked;
   }
 
   private unrealizedOf(row: Row): number {
